@@ -35,6 +35,8 @@ export type Block = {
   title: string
   key?: string
   place: Place
+  /** Where an event shows it, when not at `place`: floating, say. */
+  eventPlace?: Place
   /** Run instead of `cmd` while the block floats: a smaller view, say. */
   floatCmd?: string
   /** A split's width (left, right) or height (top, bottom). */
@@ -78,6 +80,7 @@ const BLOCK_KEYS = [
   'title',
   'key',
   'place',
+  'event_place',
   'size',
   'share',
   'width',
@@ -192,6 +195,7 @@ export function parseConfig(text: string): Config {
       title: str(`${where}.title`, t.title, name),
       ...(key === undefined ? {} : { key }),
       place: oneOf(`${where}.place`, t.place, PLACES, 'right'),
+      ...(t.event_place === undefined ? {} : { eventPlace: oneOf(`${where}.event_place`, t.event_place, PLACES, 'float') }),
       size: parseSize(`${where}.size`, t.size, '35%'),
       share: parseSize(`${where}.share`, t.share, '50%'),
       width: parseSize(`${where}.width`, t.width, '50%'),

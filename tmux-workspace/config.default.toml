@@ -31,17 +31,18 @@ height = 12
 
 [[block]]
 name = "bg-log"
-cmd = "{blocks}/bglog --block --pane {main} --state {state} --cwd {cwd}"
+cmd = "{blocks}/bglog --block --origin {origin} --pane {main} --state {state} --cwd {cwd}"
 key = "b"
-place = "right"        # under git-map when both are up
+place = "right"        # by its key and in layouts: under git-map when both are up
 share = "40%"          # its part of the strip
+show = ["task"]        # shows when Claude starts a background command,
+event_place = "float"  # floating then, at the bottom right:
+anchor = "bottom-right"
 width = 60
 height = 12
-anchor = "bottom-right"
-margin_y = 5           # floating, it keeps clear of Claude Code's prompt
-show = ["task"]        # shows when Claude starts a background command
-# With --origin {origin} in cmd it closes 8 s after the last command ends,
-# when a command showed it.
+margin_y = 5           # clear of Claude Code's prompt
+# Shown by a command it closes 8 s after the last one ends, while it floats;
+# dock it (x) to keep it.
 
 # Layouts: the menu's 1 to 9, `/ws layout <name>` from the prompt.
 

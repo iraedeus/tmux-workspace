@@ -163,7 +163,8 @@ export function shownPane(ctx: Context, name: string): Pane | undefined {
   return panes(ctx.t, ctx.main).find(p => p.block === name)
 }
 
-export type Placement = { box: Box } | { cells: number }
+/** Where `show` puts a block instead of where the config does. */
+export type Placement = { box: Box } | { cells: number } | { place: Block['place'] }
 
 function splitArgs(place: Block['place']): string[] {
   return [place === 'left' || place === 'right' ? '-h' : '-v', ...(place === 'left' || place === 'top' ? ['-b'] : [])]
@@ -257,27 +258,28 @@ export function show(
   const existing = shownPane(ctx, name)
   if (existing !== undefined) return { id: existing.id, isNew: false }
   keepVars(ctx, vars)
-  const floats = (at !== undefined && 'box' in at) || !isSplit(block.place)
+  const place = at !== undefined && 'place' in at ? at.place : block.place
+  const floats = (at !== undefined && 'box' in at) || !isSplit(place)
   const { cmd, cwd } = commandLine(ctx, block, floats ? (block.floatCmd ?? block.cmd) : block.cmd, origin, vars)
   const head = ['-P', '-F', '#{pane_id}', '-c', cwd, '-T', block.title]
   let args: string[]
   if (at !== undefined && 'box' in at) {
     args = ['new-pane', '-d', ...head, '-t', ctx.main, ...boxArgs(at.box), '-B', ctx.config.look.border, cmd]
-  } else if (!isSplit(block.place)) {
+  } else if (!isSplit(place)) {
     const [winW, winH] = windowSize(ctx)
-    const anchor = block.place === 'modal' ? 'centre' : block.anchor
+    const anchor = place === 'modal' ? 'centre' : block.anchor
     const box = floatBox(block, winW, winH, anchor)
-    const modal = block.place === 'modal' ? ['-O', '-D', '-C'] : ['-d']
+    const modal = place === 'modal' ? ['-O', '-D', '-C'] : ['-d']
     args = ['new-pane', ...modal, ...head, '-t', ctx.main, ...boxArgs(box), '-B', ctx.config.look.border, cmd]
   } else {
-    const slot = stripSlot(ctx, block, block.place, at !== undefined && 'cells' in at ? at.cells : undefined)
+    const slot = stripSlot(ctx, block, place, at !== undefined && 'cells' in at ? at.cells : undefined)
     args = ['split-window', '-d', ...head, '-t', slot.target, ...slot.args, cmd]
   }
   const id = ctx.t(args).trim()
   ctx.t(['set-option', '-p', '-t', id, BLOCK, name])
   if (!floats) {
-    ctx.t(['set-option', '-p', '-t', id, STRIP, block.place])
-    balanceStrip(ctx, block.place)
+    ctx.t(['set-option', '-p', '-t', id, STRIP, place])
+    balanceStrip(ctx, place)
   }
   return { id, isNew: true }
 }
@@ -478,7 +480,8 @@ export function onEvent(ctx: Context, event: string, vars: Readonly<Record<strin
   keepVars(ctx, vars)
   const shown: string[] = []
   for (const b of ctx.config.blocks) {
-    if (b.show.includes(event) && show(ctx, b.name, 'event', vars).isNew) shown.push(b.name)
+    const at = b.eventPlace === undefined ? undefined : { place: b.eventPlace }
+    if (b.show.includes(event) && show(ctx, b.name, 'event', vars, at).isNew) shown.push(b.name)
   }
   return shown
 }

@@ -135,12 +135,19 @@ height = "80%"
 | `title` | the title in its border | `name` |
 | `key` | its key in the menu: a letter, not `x m s c` | none |
 | `place` | where it shows | `right` |
+| `event_place` | where an event shows it instead, `float` say | `place` |
 | `size` | its strip's width (`left`, `right`) or height: cells or `"35%"` | `"35%"` |
 | `share` | its part of a strip it shares; shares are normalised | `"50%"` |
 | `width`, `height` | a floating or modal box, borders included | `"50%"`, `"40%"` |
 | `anchor` | a floating box's corner: `top-right`, `bottom-right`, `bottom-left`, `top-left`, `centre` | `top-right` |
 | `margin_x`, `margin_y` | cells kept clear from the window's edges | `1`, `1` |
 | `show` | events it shows on by itself: `task` (Claude started a background command), `git` (Claude ran git) | none |
+
+bg-log by default: its key and the layouts put it in the right strip; a
+background command Claude starts pops it up floating at the bottom right, and
+it closes 8 seconds after the last command ends while it still floats. Dock it
+with `x` to keep it. Opened before the session's first command, it picks the
+commands up once they start.
 
 In `cmd`: `{cwd}` Claude Code's folder, `{main}` its pane, `{origin}` `event` or
 `key`, `{blocks}` the folder of the bundled blocks, and any value a mod hands

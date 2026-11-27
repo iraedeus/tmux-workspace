@@ -34,6 +34,11 @@ cmd = "sleep 602"
 key = "b"
 place = "right"
 share = "40%"
+event_place = "float"
+anchor = "top-left"
+width = 30
+height = 8
+show = ["git"]
 
 [[block]]
 name = "pop"
@@ -148,6 +153,19 @@ test('a floating block runs its floating view, and its own command again once do
   // Back in the strip it shares with log.
   assert.equal(block('side')?.left, block('log')?.left)
   ws('layout', 'focus')
+})
+
+test('an event may show a block somewhere else than its strip: floating', () => {
+  assert.equal(ws('event', 'git'), 'log')
+  const log = block('log')
+  assert.ok(log !== undefined)
+  assert.equal(log.isFloating, true)
+  assert.deepEqual([log.left, log.top, log.width, log.height], [2, 2, 28, 6])
+  ws('hide', 'log')
+  // Shown by a key it goes to its strip.
+  ws('show', 'log')
+  assert.equal(block('log')?.isFloating, false)
+  ws('hide', 'log')
 })
 
 test('an event shows its blocks once, floating at their anchor, with the values handed over', () => {

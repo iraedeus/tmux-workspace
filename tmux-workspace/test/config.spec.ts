@@ -34,9 +34,10 @@ test('fills what a block leaves out', () => {
   ])
 })
 
-test('a block may look different floating, and share its strip', () => {
-  const { blocks } = parseConfig('[[block]]\nname = "a"\ncmd = "full"\nfloat_cmd = "mini"\nshare = "60%"')
+test('a block may look different floating, share its strip, and show elsewhere on an event', () => {
+  const { blocks } = parseConfig('[[block]]\nname = "a"\ncmd = "full"\nfloat_cmd = "mini"\nshare = "60%"\nevent_place = "float"')
   assert.equal(blocks[0]?.floatCmd, 'mini')
+  assert.equal(blocks[0]?.eventPlace, 'float')
   assert.deepEqual(blocks[0]?.share, { value: 60, isPercent: true })
 })
 
@@ -75,6 +76,7 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
     ['[[layout]]\nname = "l"\nblocks = []\n[[layout]]\nname = "l"\nblocks = []', /\[\[layout\]\] "l"\.name: is used by two layouts/],
     ['[[layout]]\nname = "l"', /\[\[layout\]\] "l"\.blocks: is missing/],
     ['[workspace]\nmouse = "yes"', /\[workspace\]\.mouse: must be true or false/],
+    ['[[block]]\nname = "a"\ncmd = "x"\nevent_place = "popup"', /\.event_place: must be one of right, left/],
   ]
   for (const [text, message] of cases) {
     assert.throws(() => parseConfig(text), (err: unknown) => err instanceof ConfigError && message.test(err.message), text)
@@ -84,10 +86,10 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
 test('the default config reads', () => {
   const { blocks, layouts } = parseConfig(readFileSync(DEFAULT_CONFIG, 'utf8'))
   assert.deepEqual(
-    blocks.map(b => [b.name, b.place, b.key, b.floatCmd !== undefined]),
+    blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined]),
     [
-      ['git-map', 'right', 'g', true],
-      ['bg-log', 'right', 'b', false],
+      ['git-map', 'right', undefined, 'g', true],
+      ['bg-log', 'right', 'float', 'b', false],
     ],
   )
   assert.deepEqual(
