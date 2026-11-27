@@ -162,6 +162,17 @@ test('an event shows its blocks once, floating at their anchor, with the values 
   assert.equal(t(['show-options', '-p', '-v', '-t', main, '@ws-var-state']).trim(), '/tmp/a b.json')
 })
 
+test('+ and - resize a block: along its strip when tiled, both ways when floating', () => {
+  const pop = block('pop')
+  assert.ok(pop !== undefined)
+  ws('resize', '+', '--pane', pop.id)
+  const bigger = block('pop')
+  assert.deepEqual([bigger?.width, bigger?.height], [pop.width + 8, pop.height + 3])
+  ws('resize', '-', '--pane', pop.id)
+  assert.deepEqual([block('pop')?.width, block('pop')?.height], [pop.width, pop.height])
+  assert.throws(() => ws('resize', '*', '--pane', pop.id), /resize takes \+ or -/)
+})
+
 test('m moves a floating block to the next corner', () => {
   const log = block('pop')
   assert.ok(log !== undefined)
@@ -204,7 +215,11 @@ test('bind sets up the mouse: buttons in the titles, double click, right click, 
   assert.match(opt('pane-border-format'), /range=control\|7/)
   assert.match(t(['list-keys', '-T', 'root', 'DoubleClick1Border']), /toggle-float/)
   assert.match(t(['list-keys', '-T', 'root', 'MouseDown3Border']), /menu/)
-  assert.match(t(['list-keys', '-T', 'root', 'MouseDrag1Border']), /pane_floating_flag.*move-pane -M.*resize-pane -M/)
+  // Dragging the title moves a floating pane; the edges keep tmux's own resizing.
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDrag1Control5']), /pane_floating_flag.*move-pane -M.*resize-pane -M/)
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDrag1Border']), /resize-pane -M$/m)
+  assert.match(t(['list-keys', '-T', 'root', 'DoubleClick1Control5']), /toggle-float/)
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDown1Control5']), /select-pane -t =/)
   assert.match(t(['list-keys', '-T', 'root', 'MouseDown1Control7']), /toggle-float/)
   assert.match(t(['list-keys', '-T', 'prefix', 'W']), /menu --pane/)
 })

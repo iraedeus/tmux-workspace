@@ -19,6 +19,7 @@ import {
   move,
   onEvent,
   panes,
+  resize,
   restore,
   show,
   snapshot,
@@ -38,6 +39,8 @@ const USAGE = `usage: tmux-workspace <command> [options]
   move                move a floating pane to the next corner,
                       or swap a tiled one with the next pane   (--pane %N)
   close               hide the block in the pane                (--pane %N)
+  resize + | -        make the pane bigger or smaller: a tiled one along
+                      its strip, a floating one both ways       (--pane %N)
   layout <name>       show a layout's blocks and hide the rest (from the
                       config, or one saved with save)
   layouts             the layouts by key
@@ -192,6 +195,8 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       return move(ctx, target())
     case 'close':
       return close(ctx, target())
+    case 'resize':
+      return resize(ctx, target(), rest[0] ?? '')
     case 'layout': {
       const name = rest[0]
       if (name === undefined) throw new WorkspaceError('layout needs a name')

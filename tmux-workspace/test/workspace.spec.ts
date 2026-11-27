@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { parseArgs } from '../src/cli.ts'
 import { parseConfig } from '../src/config.ts'
-import { borderFormat, expand, floatBox, isSupported, lookOptions, menuArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
+import { borderFormat, expand, floatBox, resizeTo, isSupported, lookOptions, menuArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(
@@ -80,6 +80,8 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
       ' ',
       'x float',
       'm move',
+      '+ bigger',
+      '- smaller',
       'c close',
       ' ',
       '1 focus',
@@ -92,14 +94,15 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
   // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
   assert.equal(r[0]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle git-map"`)
   assert.equal(r[3]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle-float --pane %3"`)
-  assert.equal(r[9]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet restore mine"`)
-  assert.match(r[11]?.[2] ?? '', /^command-prompt -p "save layout as:" -I default /)
+  assert.equal(r[11]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet restore mine"`)
+  assert.match(r[13]?.[2] ?? '', /^command-prompt -p "save layout as:" -I default /)
+  assert.equal(r[5]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet resize + --pane %3"`)
 })
 
 test('on Claude Code\'s pane the menu has nothing to float; a floating pane docks', () => {
   const view = { config: CONFIG, cli: 'ws', shown: new Set<string>(), saved: [], client: 'c', at: 'pane' as const }
   const main = rows(menuArgs({ ...view, pane: { id: '%0', isMain: true, isFloating: false, block: '' } }))
-  assert.equal(main.some(([label]) => label === 'float' || label === 'move' || label === 'close'), false)
+  assert.equal(main.some(([label]) => ['float', 'move', 'bigger', 'smaller', 'close'].includes(label ?? '')), false)
   const args = menuArgs({ ...view, pane: { id: '%4', isMain: false, isFloating: true, block: 'notes' } })
   assert.ok(rows(args).some(([label, key]) => label === 'dock' && key === 'x'))
   // From a right click: at the pane's top left corner.
@@ -108,11 +111,20 @@ test('on Claude Code\'s pane the menu has nothing to float; a floating pane dock
 
 test('the titles carry buttons when the mouse is on, none on Claude Code\'s pane', () => {
   const format = borderFormat(true)
-  assert.match(format, /^ #\{pane_title\} /)
+  // The title is a handle: dragging it moves a floating pane, the edges still resize.
+  assert.match(format, /^#\[range=control\|5\] #\{pane_title\} #\[norange\]/)
   assert.match(format, /#\[range=control\|7\]\[#\{\?pane_floating_flag,dock,float\}\]/)
   assert.match(format, /#\[range=control\|6\]\[≡\]/)
   assert.match(format, /#\{\?#\{@ws-main\},,/)
   assert.equal(borderFormat(false), ' #{pane_title} ')
+})
+
+test('a size step grows a tiled pane along its strip, a floating one both ways, never past the window', () => {
+  assert.deepEqual(resizeTo({ width: 40, height: 20, isFloating: false, strip: 'right' }, '+', 120, 40), { x: 45 })
+  assert.deepEqual(resizeTo({ width: 40, height: 20, isFloating: false, strip: 'bottom' }, '-', 120, 40), { y: 18 })
+  assert.deepEqual(resizeTo({ width: 40, height: 10, isFloating: true, strip: '' }, '+', 120, 40), { x: 48, y: 13 })
+  assert.deepEqual(resizeTo({ width: 116, height: 36, isFloating: true, strip: '' }, '+', 120, 40), { x: 118, y: 38 })
+  assert.deepEqual(resizeTo({ width: 12, height: 4, isFloating: true, strip: '' }, '-', 120, 40), { x: 10, y: 4 })
 })
 
 test("a strip is shared by the blocks' shares, normalised, every row kept", () => {

@@ -51,6 +51,7 @@ depends on the pane it opened on.
 | `g`, `b`, … | show or hide that block (the keys are in the config) |
 | `x` | float the pane, or dock a floating one into its strip |
 | `m` | move a floating pane to the next corner; swap a tiled one with the next pane |
+| `+` `-` | bigger or smaller: a tiled pane along its strip, a floating one both ways |
 | `c` | close the block in the pane |
 | `1`–`9` | switch to a layout: the config's, then the ones you saved |
 | `s` | save the layout under a name |
@@ -59,10 +60,15 @@ With the mouse (`[workspace].mouse`, on by default):
 
 - each pane's title carries buttons: `[float]` or `[dock]`, `[≡]` the menu,
   `[x]` close; Claude Code's pane has the menu alone
-- a double click on a title floats the pane or docks it
-- a right click on a title opens the menu
-- dragging a floating pane's title moves it; dragging any other border resizes
-- a click on a title focuses the pane, as in plain tmux
+- a click on a title focuses the pane, a double click floats or docks it, a
+  right click opens the menu
+- dragging a title moves a floating pane; dragging any other border resizes,
+  as in plain tmux
+
+Resizing from the keyboard, besides `+` and `-`: tmux's own `prefix` with
+`Ctrl`+arrow (one cell) or `Alt`+arrow (five), and for floating panes
+`prefix g` and then `Alt`+`1`–`4` (a quarter of the window in that corner) or
+`0` (all of it).
 
 From Claude Code's prompt: `/ws` opens the menu, `/ws git-map` shows or hides a
 block, `/ws layout side` switches layouts, `/ws layouts`, `/ws save`,

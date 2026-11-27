@@ -408,6 +408,43 @@ export function move(ctx: Context, id: string): string {
   return anchor
 }
 
+/**
+ * The size one + or - step gives a pane, as resize-pane takes it: a tiled pane
+ * along its strip (5 columns or 2 rows), a floating one both ways (8 by 3),
+ * never smaller than 10 by 4 or bigger than the window.
+ */
+export function resizeTo(
+  pane: Pick<Pane, 'width' | 'height' | 'isFloating' | 'strip'>,
+  dir: '+' | '-',
+  winW: number,
+  winH: number,
+): { x?: number; y?: number } {
+  const sign = dir === '+' ? 1 : -1
+  const clampX = (v: number) => Math.max(10, Math.min(winW - 2, v))
+  const clampY = (v: number) => Math.max(4, Math.min(winH - 2, v))
+  if (pane.isFloating) return { x: clampX(pane.width + 8 * sign), y: clampY(pane.height + 3 * sign) }
+  if (pane.strip === 'top' || pane.strip === 'bottom') return { y: clampY(pane.height + 2 * sign) }
+  return { x: clampX(pane.width + 5 * sign) }
+}
+
+export function resize(ctx: Context, id: string, dir: string): string {
+  if (dir !== '+' && dir !== '-') throw new WorkspaceError(`resize takes + or -, not "${dir}"`)
+  const pane = paneById(ctx, id)
+  if (pane.isMain) throw new WorkspaceError("Claude Code's pane takes what the blocks leave: resize a block")
+  const [winW, winH] = windowSize(ctx)
+  const to = resizeTo(pane, dir, winW, winH)
+  // A floating pane's size counts its borders.
+  const frame = pane.isFloating ? 2 : 0
+  ctx.t([
+    'resize-pane',
+    '-t',
+    pane.id,
+    ...(to.x === undefined ? [] : ['-x', String(to.x + frame)]),
+    ...(to.y === undefined ? [] : ['-y', String(to.y + frame)]),
+  ])
+  return dir === '+' ? 'bigger' : 'smaller'
+}
+
 export type SavedBlock = { block: string; isFloating: boolean; box?: Box; cells?: number }
 
 /** Which blocks are shown and where. */
@@ -482,6 +519,8 @@ export function menuArgs(view: MenuView): string[] {
     items.push('')
     items.push(pane.isFloating ? 'dock' : 'float', 'x', run(`toggle-float --pane ${pane.id}`))
     items.push('move', 'm', run(`move --pane ${pane.id}`))
+    items.push('bigger', '+', run(`resize + --pane ${pane.id}`))
+    items.push('smaller', '-', run(`resize - --pane ${pane.id}`))
     items.push('close', 'c', run(`close --pane ${pane.id}`))
   }
   const layouts = [
@@ -499,12 +538,13 @@ export function menuArgs(view: MenuView): string[] {
 }
 
 /**
- * A pane's title in its top border; with the mouse on, buttons at its right:
- * float or dock, the menu, close. Claude Code's pane gets the menu alone.
+ * A pane's title in its top border; with the mouse on, the title is a handle
+ * (control range 5: drag it to move a floating pane) and buttons sit at the
+ * right: float or dock, the menu, close. Claude Code's pane gets the menu alone.
  */
 export function borderFormat(mouse: boolean): string {
-  const title = ' #{pane_title} '
-  if (!mouse) return title
+  if (!mouse) return ' #{pane_title} '
+  const title = '#[range=control|5] #{pane_title} #[norange]'
   const float = '#[range=control|7][#{?pane_floating_flag,dock,float}]#[norange] '
   const menu = '#[range=control|6][≡]#[norange]'
   const closeButton = ' #[range=control|9][x]#[norange]'
@@ -541,8 +581,13 @@ export function bindings(config: Config, cli: string): { table: string; key: str
       { table: 'root', key: 'MouseDown1Control6', command: onPane(menuAt('centre')) },
       { table: 'root', key: 'DoubleClick1Border', command: onPane(shell('toggle-float --pane #{pane_id}')) },
       { table: 'root', key: 'MouseDown1Control7', command: onPane(shell('toggle-float --pane #{pane_id}')) },
-      // Dragging a floating pane's title moves it; any other border still resizes.
-      { table: 'root', key: 'MouseDrag1Border', command: ['if-shell', '-F', '-t', '=', '#{pane_floating_flag}', 'move-pane -M', 'resize-pane -M'] },
+      // The title (control range 5): a click focuses, a double click floats or
+      // docks, a right click opens the menu, dragging moves a floating pane.
+      // The rest of the border keeps tmux's own bindings: dragging it resizes.
+      { table: 'root', key: 'MouseDown1Control5', command: ['select-pane', '-t', '='] },
+      { table: 'root', key: 'DoubleClick1Control5', command: onPane(shell('toggle-float --pane #{pane_id}')) },
+      { table: 'root', key: 'MouseDown3Control5', command: onPane(menuAt('centre')) },
+      { table: 'root', key: 'MouseDrag1Control5', command: ['if-shell', '-F', '-t', '=', '#{pane_floating_flag}', 'move-pane -M', 'resize-pane -M'] },
     )
   }
   return out
