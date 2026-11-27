@@ -46,10 +46,12 @@ const KEEP_MS = 8000
 const TAIL_BYTES = 64 * 1024
 
 const pane = arg('pane') ?? process.env.TMUX_PANE ?? ''
-const stateFile = arg('state') ?? ''
+// A block opened before the session's first background command starts with
+// no state file; it picks up the one bg-log hands the workspace later.
+let stateFile = arg('state') ?? ''
 const cwd = arg('cwd') ?? process.cwd()
 const isBlock = process.argv.includes('--block')
-const closesWhenIdle = !isBlock || arg('origin') === 'event'
+const isEventShown = arg('origin') === 'event'
 
 type Geometry = { x: number; y: number; width: number; height: number }
 
@@ -172,6 +174,18 @@ function draw(): void {
 }
 
 /** A key in a workspace block: n / p pick a command, o opens its log, q closes. */
+/**
+ * Whether the pane closes a while after the last command ends: bg-log's own
+ * floating pane always; a block only when an event showed it and it still
+ * floats (docked, it stays).
+ */
+function closesWhenIdle(): boolean {
+  if (!isBlock) return true
+  if (!isEventShown) return false
+  const own = process.env.TMUX_PANE ?? ''
+  return own !== '' && (tmux(['display-message', '-p', '-t', own, '#{pane_floating_flag}']) ?? '').trim() === '1'
+}
+
 function onBlockKey(key: string): void {
   const shown = tasks.slice(-5)
   const at = shown.findIndex(t => t.id === current()?.id)
@@ -224,6 +238,13 @@ setInterval(() => {
   if (size === null) process.exit(0)
   // A tmux workspace was bound after this pane opened: it shows bg-log now.
   if (!isBlock && (tmux(['show-options', '-gqv', '@ws-cli']) ?? '').trim() !== '') process.exit(0)
+  if (isBlock) {
+    const handed = (tmux(['show-options', '-p', '-qv', '-t', pane, '@ws-var-state']) ?? '').trim()
+    if (handed !== '' && handed !== stateFile) {
+      stateFile = handed
+      stateMtime = -1
+    }
+  }
   try {
     const m = statSync(stateFile).mtimeMs
     if (m !== stateMtime) {
@@ -245,7 +266,10 @@ setInterval(() => {
       return
     }
   }
-  if (!closesWhenIdle) return
+  if (!closesWhenIdle()) {
+    allOverSince = null
+    return
+  }
   const isAllOver = tasks.every(t => isOver(stateOf(t, tailOf(t.path)?.text ?? null)))
   if (!isAllOver) allOverSince = null
   else if (allOverSince === null) allOverSince = Date.now()
