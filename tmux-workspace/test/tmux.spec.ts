@@ -242,6 +242,18 @@ test('bind sets up the mouse: buttons in the titles, double click, right click, 
   assert.match(t(['list-keys', '-T', 'prefix', 'W']), /menu --pane/)
 })
 
+test('a refused click leaves Claude Code\'s pane as it was, not in a view of "returned 1"', async () => {
+  // As the double click on Claude Code's title runs it: tmux shows a run-shell
+  // that exits non-zero in the pane, and the pane stops taking keys.
+  const cli = join(import.meta.dirname, '..', 'cli', 'tmux-workspace')
+  const inMode = () => t(['display-message', '-p', '-t', main, '#{pane_in_mode}']).trim() === '1'
+  t(['run-shell', '-b', '-t', main, `${cli} --quiet toggle-float --pane ${main}`])
+  // The command takes well under a second; the view would come right after it.
+  const deadline = Date.now() + 3000
+  while (Date.now() < deadline && !inMode()) await new Promise(r => setTimeout(r, 100))
+  assert.equal(inMode(), false)
+})
+
 test('Alt keys and the resize hook come with bind', () => {
   assert.match(t(['list-keys', '-T', 'root', 'M-A']), /toggle side/)
   assert.match(t(['list-keys', '-T', 'root', 'M-1']), /layout focus/)

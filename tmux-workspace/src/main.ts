@@ -1,6 +1,7 @@
 // The tmux-workspace command: runs one command and prints its answer, or with
 // --quiet (the menu's commands, whose output tmux would show in the pane)
-// tells it on the tmux status line; a failure says why the same way.
+// tells it on the tmux status line; a failure says why the same way, and a
+// quiet one still exits 0.
 
 import { parseArgs, run, runner } from './cli.ts'
 import { ConfigError } from './config.ts'
@@ -34,9 +35,14 @@ function main(): void {
     }
   } catch (err) {
     const message = err instanceof WorkspaceError || err instanceof ConfigError ? err.message : String(err)
+    // Quiet runs under run-shell, which answers a non-zero exit with a view of
+    // "returned 1" over the pane, and the pane takes no keys until it is left:
+    // the status line has said why already.
     if (quiet) tell(message.split('\n')[0] ?? '', 5000)
-    else process.stderr.write(`tmux-workspace: ${message}\n`)
-    process.exitCode = 1
+    else {
+      process.stderr.write(`tmux-workspace: ${message}\n`)
+      process.exitCode = 1
+    }
   }
 }
 
