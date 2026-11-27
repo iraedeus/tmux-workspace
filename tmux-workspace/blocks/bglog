@@ -1,0 +1,5 @@
+#!/bin/sh
+# bg-log's window as a workspace block: the output of Claude's background commands.
+here=$(dirname "$(readlink -f "$0")")
+tui="$here/../../bg-log/tui"
+exec node --experimental-strip-types --no-warnings --import "$tui/loader.mjs" "$tui/pane.ts" "$@"

@@ -7,6 +7,11 @@
 //   pane.ts --spawn --pane <claude pane> --state <tasks.json> --cwd <dir>   place it
 //   pane.ts --kill  --pane <claude pane>                                     remove it
 //   pane.ts --pane <claude pane> --state <tasks.json> --cwd <dir>           its own program
+//   pane.ts --block [--origin event|key] --pane … --state … --cwd …         a tmux-workspace block
+//
+// As a block the workspace places the pane: it stays where it is put, takes
+// keys (n / p pick a command, o opens its whole log, q closes), and closes by
+// itself after the last command ends only when an event showed it.
 
 import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 
@@ -42,6 +47,8 @@ const TAIL_BYTES = 64 * 1024
 const pane = arg('pane') ?? process.env.TMUX_PANE ?? ''
 const stateFile = arg('state') ?? ''
 const cwd = arg('cwd') ?? process.cwd()
+const isBlock = process.argv.includes('--block')
+const closesWhenIdle = !isBlock || arg('origin') === 'event'
 
 type Geometry = { x: number; y: number; width: number; height: number }
 
@@ -116,7 +123,7 @@ let frame = 0
 let allOverSince: number | null = null
 /** Column ranges of the tabs on the first row, for clicks. */
 let tabs: { id: string; from: number; to: number }[] = []
-const placedAt = geometry()
+const placedAt = isBlock ? null : geometry()
 
 function current(): BgTask | undefined {
   return tasks.find(t => t.id === chosen) ?? tasks.find(t => !isOver(stateOf(t, tailOf(t.path)?.text ?? null))) ?? tasks[tasks.length - 1]
@@ -163,16 +170,34 @@ function draw(): void {
   paint([sgr(tabLine), fitAnsi(sgr(info), columns), ...body], rows)
 }
 
+/** A key in a workspace block: n / p pick a command, o opens its log, q closes. */
+function onBlockKey(key: string): void {
+  const shown = tasks.slice(-5)
+  const at = shown.findIndex(t => t.id === current()?.id)
+  if (key === 'n' || key === 'p') {
+    const next = shown[(at + (key === 'n' ? 1 : -1) + shown.length) % shown.length]
+    if (next !== undefined) chosen = next.id
+    draw()
+  } else if (key === 'o') {
+    const task = current()
+    if (task !== undefined) popup(pane, `bg-log: ${labelOf(task, 40)}`, nodeCommand('view.ts', ['--file', task.path]), cwd)
+  } else if (key === 'q' || key === '\x03') process.exit(0)
+}
+
 function onInput(data: string): void {
   for (const piece of parseInput(data)) {
     if (typeof piece === 'string') {
+      if (isBlock) {
+        for (const key of piece) onBlockKey(key)
+        continue
+      }
       // A key that landed here by mistake: hand the keyboard back.
       release(pane)
       continue
     }
     if (!piece.isPress || piece.button !== 0) continue
     const tab = piece.row === 1 ? tabs.find(t => piece.col >= t.from && piece.col <= t.to) : undefined
-    release(pane)
+    if (!isBlock) release(pane)
     if (tab !== undefined) {
       chosen = tab.id
       draw()
@@ -208,13 +233,16 @@ setInterval(() => {
     // No state yet.
   }
   // The window changed size, or plan-pane moved: go where the pane belongs
-  // (place() ends this pane).
-  const g = geometry()
-  if (g === null) process.exit(0)
-  if (placedAt !== null && (g.x !== placedAt.x || g.y !== placedAt.y || g.width !== placedAt.width || g.height !== placedAt.height)) {
-    place()
-    return
+  // (place() ends this pane). A block stays where the workspace put it.
+  if (!isBlock) {
+    const g = geometry()
+    if (g === null) process.exit(0)
+    if (placedAt !== null && (g.x !== placedAt.x || g.y !== placedAt.y || g.width !== placedAt.width || g.height !== placedAt.height)) {
+      place()
+      return
+    }
   }
+  if (!closesWhenIdle) return
   const isAllOver = tasks.every(t => isOver(stateOf(t, tailOf(t.path)?.text ?? null)))
   if (!isAllOver) allOverSince = null
   else if (allOverSince === null) allOverSince = Date.now()
