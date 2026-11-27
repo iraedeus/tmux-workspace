@@ -534,9 +534,11 @@ export function bindings(config: Config, cli: string): { table: string; key: str
   const out = [{ table: 'prefix', key: config.look.key, command: ['run-shell', '-b', menuAt('centre')] }]
   if (config.look.mouse) {
     const onPane = (args: string) => ['run-shell', '-t', '=', '-b', args]
+    // The menu opens in the middle, over Claude Code: over a block that redraws
+    // all the time (bg-log's spinner) tmux would paint the block through it.
     out.push(
-      { table: 'root', key: 'MouseDown3Border', command: onPane(menuAt('pane')) },
-      { table: 'root', key: 'MouseDown1Control6', command: onPane(menuAt('pane')) },
+      { table: 'root', key: 'MouseDown3Border', command: onPane(menuAt('centre')) },
+      { table: 'root', key: 'MouseDown1Control6', command: onPane(menuAt('centre')) },
       { table: 'root', key: 'DoubleClick1Border', command: onPane(shell('toggle-float --pane #{pane_id}')) },
       { table: 'root', key: 'MouseDown1Control7', command: onPane(shell('toggle-float --pane #{pane_id}')) },
       // Dragging a floating pane's title moves it; any other border still resizes.
