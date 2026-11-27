@@ -31,6 +31,7 @@ import {
   rowUnder,
   sgr,
   startScreen,
+  tmux,
   windowSize,
 } from './kit'
 import type { Line } from './kit'
@@ -221,6 +222,8 @@ setInterval(() => {
   // Claude Code's pane is gone: so is this one.
   const size = windowSize(pane)
   if (size === null) process.exit(0)
+  // A tmux workspace was bound after this pane opened: it shows bg-log now.
+  if (!isBlock && (tmux(['show-options', '-gqv', '@ws-cli']) ?? '').trim() !== '') process.exit(0)
   try {
     const m = statSync(stateFile).mtimeMs
     if (m !== stateMtime) {
