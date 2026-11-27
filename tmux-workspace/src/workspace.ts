@@ -13,6 +13,8 @@ export type Pane = {
   id: string
   /** The block it shows, or '' for any other pane. */
   block: string
+  /** The strip a tiled block sits in (`right`, …), or ''. */
+  strip: string
   isMain: boolean
   isFloating: boolean
   isActive: boolean
@@ -30,12 +32,14 @@ export class WorkspaceError extends Error {}
 const BLOCK = '@ws-block'
 const MAIN = '@ws-main'
 const ANCHOR = '@ws-anchor'
+const STRIP = '@ws-strip'
 const VAR = '@ws-var-'
 
 const FORMAT = [
   '#{pane_id}',
   `#{${BLOCK}}`,
   `#{${MAIN}}`,
+  `#{${STRIP}}`,
   '#{pane_floating_flag}',
   '#{pane_active}',
   '#{pane_left}',
@@ -50,10 +54,11 @@ export function panes(t: Tmux, target: string): Pane[] {
     .split('\n')
     .filter(l => l.trim() !== '')
     .map(l => {
-      const [id = '', block = '', main = '', floating = '', active = '', left, top, width, height] = l.split('\t')
+      const [id = '', block = '', main = '', strip = '', floating = '', active = '', left, top, width, height] = l.split('\t')
       return {
         id,
         block,
+        strip,
         isMain: main === '1',
         isFloating: floating === '1',
         isActive: active === '1',
@@ -65,10 +70,13 @@ export function panes(t: Tmux, target: string): Pane[] {
     })
 }
 
-/** Claude Code's pane: the one given, else the one marked in the current window, else the current one. */
-export function mainPane(t: Tmux, given?: string): string {
+/**
+ * Claude Code's pane: the one given, else the one marked in the window of
+ * `near` (the pane a click or key came from) or of the current pane, else that pane.
+ */
+export function mainPane(t: Tmux, given?: string, near?: string): string {
   if (given !== undefined && given !== '') return given
-  const current = t(['display-message', '-p', '#{pane_id}']).trim()
+  const current = near ?? t(['display-message', '-p', '#{pane_id}']).trim()
   return panes(t, current).find(p => p.isMain)?.id ?? current
 }
 
@@ -161,6 +169,82 @@ function splitArgs(place: Block['place']): string[] {
   return [place === 'left' || place === 'right' ? '-h' : '-v', ...(place === 'left' || place === 'top' ? ['-b'] : [])]
 }
 
+/** A block's command with its values filled in, quoted for the shell. */
+function commandLine(
+  ctx: Context,
+  block: Block,
+  command: string,
+  origin: 'key' | 'event',
+  vars: Readonly<Record<string, string>>,
+): { cmd: string; cwd: string } {
+  const cwd = ctx.t(['display-message', '-p', '-t', ctx.main, '#{pane_current_path}']).trim()
+  const cmd = expand(command, {
+    ...storedVars(ctx),
+    ...vars,
+    cwd,
+    main: ctx.main,
+    origin,
+    name: block.name,
+    blocks: ctx.blocksDir,
+  })
+  return { cmd, cwd }
+}
+
+function isSplit(place: Block['place']): boolean {
+  return place !== 'float' && place !== 'modal'
+}
+
+/**
+ * Where a tiled block goes: a new strip beside Claude Code, or into the strip
+ * the other blocks of its place share, in the order of the config.
+ */
+function stripSlot(ctx: Context, block: Block, place: Block['place'], cells?: number): { target: string; args: string[] } {
+  const order = (name: string) => ctx.config.blocks.findIndex(b => b.name === name)
+  const isColumn = place === 'left' || place === 'right'
+  const members = panes(ctx.t, ctx.main)
+    .filter(p => !p.isFloating && p.strip === place && p.block !== block.name)
+    .sort((a, b) => (isColumn ? a.top - b.top : a.left - b.left))
+  if (members.length === 0) {
+    const size = cells !== undefined ? String(cells) : sizeArg(block.size)
+    return { target: ctx.main, args: [...splitArgs(place), '-l', size] }
+  }
+  const next = members.find(m => order(m.block) > order(block.name))
+  const target = next ?? members[members.length - 1]
+  return {
+    target: target?.id ?? ctx.main,
+    args: [isColumn ? '-v' : '-h', ...(next !== undefined ? ['-b'] : []), '-l', sizeArg(block.share)],
+  }
+}
+
+/**
+ * Sizes the blocks of a strip by their shares, normalised: shares of 60% and
+ * 40% split it 3:2, and so do 30% and 20%.
+ */
+export function shareOut(sizes: readonly number[], shares: readonly number[]): number[] {
+  const total = sizes.reduce((a, b) => a + b, 0)
+  const sum = shares.reduce((a, b) => a + b, 0) || 1
+  const out = shares.map(w => Math.max(1, Math.round((total * w) / sum)))
+  out[out.length - 1] = Math.max(1, total - out.slice(0, -1).reduce((a, b) => a + b, 0))
+  return out
+}
+
+function balanceStrip(ctx: Context, place: Block['place']): void {
+  const isColumn = place === 'left' || place === 'right'
+  const members = panes(ctx.t, ctx.main)
+    .filter(p => !p.isFloating && p.strip === place)
+    .sort((a, b) => (isColumn ? a.top - b.top : a.left - b.left))
+  if (members.length < 2) return
+  const sizes = members.map(m => (isColumn ? m.height : m.width))
+  const shares = members.map(m => {
+    const share = settingsFor(ctx, m).share
+    return share.isPercent ? share.value : (100 * share.value) / Math.max(1, sizes.reduce((a, b) => a + b, 0))
+  })
+  const target = shareOut(sizes, shares)
+  members.slice(0, -1).forEach((m, i) => {
+    ctx.t(['resize-pane', '-t', m.id, isColumn ? '-y' : '-x', String(target[i])])
+  })
+}
+
 /** Shows a block where the config (or `at`) says; answers its pane and whether it is new. */
 export function show(
   ctx: Context,
@@ -173,32 +257,28 @@ export function show(
   const existing = shownPane(ctx, name)
   if (existing !== undefined) return { id: existing.id, isNew: false }
   keepVars(ctx, vars)
-  const cwd = ctx.t(['display-message', '-p', '-t', ctx.main, '#{pane_current_path}']).trim()
-  const cmd = expand(block.cmd, {
-    ...storedVars(ctx),
-    ...vars,
-    cwd,
-    main: ctx.main,
-    origin,
-    name,
-    blocks: ctx.blocksDir,
-  })
-  const head = ['-P', '-F', '#{pane_id}', '-t', ctx.main, '-c', cwd, '-T', block.title]
+  const floats = (at !== undefined && 'box' in at) || !isSplit(block.place)
+  const { cmd, cwd } = commandLine(ctx, block, floats ? (block.floatCmd ?? block.cmd) : block.cmd, origin, vars)
+  const head = ['-P', '-F', '#{pane_id}', '-c', cwd, '-T', block.title]
   let args: string[]
   if (at !== undefined && 'box' in at) {
-    args = ['new-pane', '-d', ...head, ...boxArgs(at.box), '-B', ctx.config.look.border, cmd]
-  } else if (block.place === 'float' || block.place === 'modal') {
+    args = ['new-pane', '-d', ...head, '-t', ctx.main, ...boxArgs(at.box), '-B', ctx.config.look.border, cmd]
+  } else if (!isSplit(block.place)) {
     const [winW, winH] = windowSize(ctx)
     const anchor = block.place === 'modal' ? 'centre' : block.anchor
     const box = floatBox(block, winW, winH, anchor)
     const modal = block.place === 'modal' ? ['-O', '-D', '-C'] : ['-d']
-    args = ['new-pane', ...modal, ...head, ...boxArgs(box), '-B', ctx.config.look.border, cmd]
+    args = ['new-pane', ...modal, ...head, '-t', ctx.main, ...boxArgs(box), '-B', ctx.config.look.border, cmd]
   } else {
-    const size = at !== undefined && 'cells' in at ? String(at.cells) : sizeArg(block.size)
-    args = ['split-window', '-d', ...head, ...splitArgs(block.place), '-l', size, cmd]
+    const slot = stripSlot(ctx, block, block.place, at !== undefined && 'cells' in at ? at.cells : undefined)
+    args = ['split-window', '-d', ...head, '-t', slot.target, ...slot.args, cmd]
   }
   const id = ctx.t(args).trim()
   ctx.t(['set-option', '-p', '-t', id, BLOCK, name])
+  if (!floats) {
+    ctx.t(['set-option', '-p', '-t', id, STRIP, block.place])
+    balanceStrip(ctx, block.place)
+  }
   return { id, isNew: true }
 }
 
@@ -231,9 +311,14 @@ export function toggle(ctx: Context, name: string): 'shown' | 'hidden' {
 }
 
 /** The block's settings for a pane, or the defaults for a pane that is no block. */
-function settingsFor(ctx: Context, pane: Pane): Pick<Block, 'width' | 'height' | 'anchor' | 'marginX' | 'marginY' | 'place' | 'size'> {
+function settingsFor(ctx: Context, pane: Pane): Block {
   return (
     ctx.config.blocks.find(b => b.name === pane.block) ?? {
+      name: pane.block,
+      cmd: '',
+      title: '',
+      show: [],
+      share: { value: 50, isPercent: true },
       width: { value: 50, isPercent: true },
       height: { value: 40, isPercent: true },
       anchor: 'top-right',
@@ -251,24 +336,56 @@ function paneById(ctx: Context, id: string): Pane {
   return pane
 }
 
-/** Floats a tiled pane, or docks a floating one where its block belongs. */
+/** Restarts a block's pane with another command: its floating or its docked view. */
+function respawn(ctx: Context, pane: Pane, block: Block, command: string): void {
+  const { cmd, cwd } = commandLine(ctx, block, command, 'key', {})
+  ctx.t(['respawn-pane', '-k', '-t', pane.id, '-c', cwd, cmd])
+  ctx.t(['select-pane', '-t', pane.id, '-T', block.title])
+}
+
+/**
+ * Floats a tiled pane, or docks a floating one where its block belongs: into
+ * the strip of its place. A block with a floating view switches to it.
+ */
 export function toggleFloat(ctx: Context, id: string): 'floating' | 'docked' {
   const pane = paneById(ctx, id)
   if (pane.isMain) throw new WorkspaceError("Claude Code's pane stays in the layout")
   const s = settingsFor(ctx, pane)
   if (!pane.isFloating) {
     const [winW, winH] = windowSize(ctx)
-    const anchor = s.place === 'float' || s.place === 'modal' ? s.anchor : 'top-right'
+    const anchor = isSplit(s.place) ? 'top-right' : s.anchor
     const box = floatBox(s, winW, winH, anchor)
     ctx.t(['break-pane', '-d', '-W', '-s', pane.id, ...boxArgs(box)])
     ctx.t(['set-option', '-p', '-t', pane.id, ANCHOR, anchor])
+    ctx.t(['set-option', '-p', '-u', '-t', pane.id, STRIP])
+    if (s.floatCmd !== undefined && pane.block !== '') respawn(ctx, pane, s, s.floatCmd)
     return 'floating'
   }
   // join-pane alone puts it back at the bottom: say where it belongs.
-  const place = s.place === 'float' || s.place === 'modal' ? 'right' : s.place
-  const size = s.place === 'float' || s.place === 'modal' ? '35%' : sizeArg(s.size)
-  ctx.t(['join-pane', '-d', '-s', pane.id, '-t', ctx.main, ...splitArgs(place), '-l', size])
+  const place = isSplit(s.place) ? s.place : 'right'
+  const slot = stripSlot(ctx, isSplit(s.place) ? s : { ...s, size: { value: 35, isPercent: true } }, place)
+  ctx.t(['join-pane', '-d', '-s', pane.id, '-t', slot.target, ...slot.args])
+  ctx.t(['set-option', '-p', '-t', pane.id, STRIP, place])
+  balanceStrip(ctx, place)
+  if (s.floatCmd !== undefined && pane.block !== '') respawn(ctx, pane, s, s.cmd)
   return 'docked'
+}
+
+/** Hides a block's pane, or closes another pane; never Claude Code's. */
+export function close(ctx: Context, id: string): string {
+  const pane = paneById(ctx, id)
+  if (pane.isMain) throw new WorkspaceError("Claude Code's pane stays: close a block instead")
+  ctx.t(['kill-pane', '-t', pane.id])
+  return pane.block === '' ? 'closed' : 'hidden'
+}
+
+/** Shows a layout's blocks at their places and hides the others; answers them. */
+export function applyLayout(ctx: Context, name: string): string[] {
+  const layout = ctx.config.layouts.find(l => l.name === name)
+  if (layout === undefined) throw new WorkspaceError(`no layout "${name}"`)
+  hideAll(ctx)
+  for (const b of layout.blocks) show(ctx, b)
+  return layout.blocks
 }
 
 /** Moves a floating pane to the next corner, or swaps a tiled one with the next pane. */
@@ -301,7 +418,7 @@ export function snapshot(ctx: Context): SavedBlock[] {
       if (p.isFloating) {
         return { block: p.block, isFloating: true, box: { x: p.left - 1, y: p.top - 1, w: p.width + 2, h: p.height + 2 } }
       }
-      const place = settingsFor(ctx, p).place
+      const place = p.strip || settingsFor(ctx, p).place
       return { block: p.block, isFloating: false, cells: place === 'left' || place === 'right' ? p.width : p.height }
     })
 }
@@ -334,19 +451,64 @@ export function tmuxQuote(s: string): string {
   return `"${s.replace(/[\\"$~]/g, c => `\\${c}`)}"`
 }
 
-/** `display-menu` and its items: the blocks by key, then float/dock, move, save, restore. */
-export function menuArgs(config: Config, cli: string): string[] {
+export type MenuView = {
+  config: Config
+  cli: string
+  /** The blocks shown in the window. */
+  shown: ReadonlySet<string>
+  /** The pane the menu is for: where the key was pressed or the right click landed. */
+  pane: Pick<Pane, 'id' | 'isMain' | 'isFloating' | 'block'>
+  /** Layouts saved with `save`, by name. */
+  saved: readonly string[]
+  client: string
+  /** `centre` for the key, `pane` for a click: at the pane's top left. */
+  at: 'centre' | 'pane'
+}
+
+/**
+ * The menu, built each time it opens: the blocks (● shown), what to do with
+ * this pane, the layouts on 1 to 9, and saving one.
+ */
+export function menuArgs(view: MenuView): string[] {
+  const { config, cli, pane } = view
   // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
-  const run = (args: string) => `run-shell -b ${tmuxQuote(`${shellQuote(cli)} --quiet ${args}`)}`
+  const shell = (args: string) => `${shellQuote(cli)} --quiet ${args}`
+  const run = (args: string) => `run-shell -b ${tmuxQuote(shell(args))}`
   const items: string[] = []
-  for (const b of config.blocks) items.push(b.title, b.key ?? '', run(`toggle ${shellQuote(b.name)}`))
+  for (const b of config.blocks) {
+    items.push(`${view.shown.has(b.name) ? '●' : '○'} ${b.title}`, b.key ?? '', run(`toggle ${shellQuote(b.name)}`))
+  }
+  if (!pane.isMain) {
+    items.push('')
+    items.push(pane.isFloating ? 'dock' : 'float', 'x', run(`toggle-float --pane ${pane.id}`))
+    items.push('move', 'm', run(`move --pane ${pane.id}`))
+    items.push('close', 'c', run(`close --pane ${pane.id}`))
+  }
+  const layouts = [
+    ...config.layouts.map(l => ({ label: l.name, args: `layout ${shellQuote(l.name)}` })),
+    ...view.saved
+      .filter(n => !config.layouts.some(l => l.name === n))
+      .map(n => ({ label: `${n} (saved)`, args: `restore ${shellQuote(n)}` })),
+  ]
+  if (layouts.length > 0) items.push('')
+  layouts.forEach((l, i) => items.push(l.label, i < 9 ? String(i + 1) : '', run(l.args)))
   items.push('')
-  items.push('float / dock', 'x', run('toggle-float --pane #{pane_id}'))
-  items.push('move', 'm', run('move --pane #{pane_id}'))
-  items.push('')
-  items.push('save layout', 's', run('save'))
-  items.push('restore layout', 'r', run('restore'))
-  return ['display-menu', '-b', config.look.menuBorder, '-T', ' workspace ', '-x', 'C', '-y', 'C', ...items]
+  items.push('save layout…', 's', `command-prompt -p "save layout as:" -I default ${tmuxQuote(`run-shell -b ${tmuxQuote(shell('save %1'))}`)}`)
+  const where = view.at === 'centre' ? ['-x', 'C', '-y', 'C'] : ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}']
+  return ['display-menu', '-c', view.client, '-t', pane.id, '-b', config.look.menuBorder, '-T', ' workspace ', ...where, ...items]
+}
+
+/**
+ * A pane's title in its top border; with the mouse on, buttons at its right:
+ * float or dock, the menu, close. Claude Code's pane gets the menu alone.
+ */
+export function borderFormat(mouse: boolean): string {
+  const title = ' #{pane_title} '
+  if (!mouse) return title
+  const float = '#[range=control|7][#{?pane_floating_flag,dock,float}]#[norange] '
+  const menu = '#[range=control|6][≡]#[norange]'
+  const closeButton = ' #[range=control|9][x]#[norange]'
+  return `${title}#{?#{mouse},#[align=right]#{?#{@ws-main},,${float}}${menu}#{?#{@ws-main},,${closeButton}},}`
 }
 
 /** The global options the look sets, with their values. */
@@ -356,13 +518,32 @@ export function lookOptions(config: Config): [string, string][] {
     ...(look.titles
       ? ([
           ['pane-border-status', 'top'],
-          ['pane-border-format', ' #{pane_title} '],
+          ['pane-border-format', borderFormat(look.mouse)],
         ] as [string, string][])
       : []),
     ['pane-border-lines', look.border],
     ['pane-border-style', `fg=${look.inactive}`],
     ['pane-active-border-style', `fg=${look.active}`],
   ]
+}
+
+/** What `bind` binds: the menu key, and with the mouse on, the clicks. */
+export function bindings(config: Config, cli: string): { table: string; key: string; command: string[] }[] {
+  const shell = (args: string) => `${shellQuote(cli)} --quiet ${args}`
+  const menuAt = (at: string) => shell(`menu --pane #{pane_id} --client #{client_name}${at === 'pane' ? ' --at pane' : ''}`)
+  const out = [{ table: 'prefix', key: config.look.key, command: ['run-shell', '-b', menuAt('centre')] }]
+  if (config.look.mouse) {
+    const onPane = (args: string) => ['run-shell', '-t', '=', '-b', args]
+    out.push(
+      { table: 'root', key: 'MouseDown3Border', command: onPane(menuAt('pane')) },
+      { table: 'root', key: 'MouseDown1Control6', command: onPane(menuAt('pane')) },
+      { table: 'root', key: 'DoubleClick1Border', command: onPane(shell('toggle-float --pane #{pane_id}')) },
+      { table: 'root', key: 'MouseDown1Control7', command: onPane(shell('toggle-float --pane #{pane_id}')) },
+      // Dragging a floating pane's title moves it; any other border still resizes.
+      { table: 'root', key: 'MouseDrag1Border', command: ['if-shell', '-F', '-t', '=', '#{pane_floating_flag}', 'move-pane -M', 'resize-pane -M'] },
+    )
+  }
+  return out
 }
 
 const SAVED = '@ws-saved-'
@@ -381,8 +562,8 @@ export function isSupported(version: string): boolean {
 }
 
 /**
- * Sets the look and binds prefix + key to the menu. What it changes is kept in
- * `@ws-saved-*` and `@ws-key-before`, so `unbind` puts it back; binding again
+ * Sets the look and binds the menu key and the mouse. What it changes is kept
+ * in `@ws-saved-*` and `@ws-before-N`, so `unbind` puts it back; binding again
  * undoes the last binding first.
  */
 export function bind(t: Tmux, config: Config, cli: string, configPath: string): void {
@@ -396,21 +577,22 @@ export function bind(t: Tmux, config: Config, cli: string, configPath: string): 
     t(['set-option', '-g', `${SAVED}${name}`, option(t, name)])
     t(['set-option', '-g', name, value])
   }
-  const key = config.look.key
-  let before = ''
-  try {
-    before = t(['list-keys', '-T', 'prefix', key]).trim()
-  } catch {
-    // Not bound before.
-  }
-  t(['set-option', '-g', '@ws-key', key])
-  t(['set-option', '-g', '@ws-key-before', before])
-  t(['bind-key', '-T', 'prefix', key, ...menuArgs(config, cli)])
+  bindings(config, cli).forEach((b, n) => {
+    let before = ''
+    try {
+      before = t(['list-keys', '-T', b.table, b.key]).trim()
+    } catch {
+      // Not bound before.
+    }
+    t(['set-option', '-g', `@ws-bound-${n}`, `${b.table} ${b.key}`])
+    t(['set-option', '-g', `@ws-before-${n}`, before])
+    t(['bind-key', '-T', b.table, b.key, ...b.command])
+  })
   t(['set-option', '-g', '@ws-cli', cli])
   t(['set-option', '-g', '@ws-config', configPath])
 }
 
-/** Undoes `bind`: the key's old binding and the options' old values come back. */
+/** Undoes `bind`: the keys' old bindings and the options' old values come back. */
 export function unbind(t: Tmux): boolean {
   if (option(t, '@ws-cli') === '') return false
   const names = t(['show-options', '-g'])
@@ -421,13 +603,17 @@ export function unbind(t: Tmux): boolean {
     t(['set-option', '-g', name.slice(SAVED.length), option(t, name)])
     t(['set-option', '-g', '-u', name])
   }
-  const key = option(t, '@ws-key')
-  const before = option(t, '@ws-key-before')
-  if (key !== '') {
-    t(['unbind-key', '-T', 'prefix', key])
+  for (let n = 0; ; n++) {
+    const bound = option(t, `@ws-bound-${n}`)
+    if (bound === '') break
+    const [table = '', key = ''] = bound.split(' ')
+    const before = option(t, `@ws-before-${n}`)
+    t(['unbind-key', '-T', table, key])
     if (before !== '') t(['source-file', '-'], `${before}\n`)
+    t(['set-option', '-g', '-u', `@ws-bound-${n}`])
+    t(['set-option', '-g', '-u', `@ws-before-${n}`])
   }
-  for (const name of ['@ws-key', '@ws-key-before', '@ws-cli', '@ws-config']) t(['set-option', '-g', '-u', name])
+  for (const name of ['@ws-cli', '@ws-config']) t(['set-option', '-g', '-u', name])
   return true
 }
 

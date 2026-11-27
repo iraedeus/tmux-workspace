@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { parseArgs } from '../src/cli.ts'
 import { parseConfig } from '../src/config.ts'
-import { expand, floatBox, isSupported, lookOptions, menuArgs, nextAnchor, shellQuote, tmuxQuote } from '../src/workspace.ts'
+import { borderFormat, expand, floatBox, isSupported, lookOptions, menuArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(
@@ -39,17 +39,87 @@ test('values handed to a block command are quoted for the shell', () => {
   assert.equal(shellQuote('/home/a/b-c_d.json'), '/home/a/b-c_d.json')
 })
 
-test('the menu lists the blocks by key, then float, move, save and restore', () => {
-  const config = parseConfig('[[block]]\nname = "git-map"\ncmd = "x"\nkey = "g"\n[[block]]\nname = "notes"\ntitle = "my notes"\ncmd = "y"')
-  const args = menuArgs(config, '/opt/tmux workspace/cli')
-  assert.deepEqual(args.slice(0, 10), ['display-menu', '-b', 'rounded', '-T', ' workspace ', '-x', 'C', '-y', 'C', 'git-map'])
-  const items = args.slice(9)
+const CONFIG = parseConfig(
+  '[[block]]\nname = "git-map"\ncmd = "x"\nkey = "g"\n[[block]]\nname = "notes"\ntitle = "my notes"\ncmd = "y"\n' +
+    '[[layout]]\nname = "focus"\nblocks = []\n[[layout]]\nname = "code"\nblocks = ["git-map"]',
+)
+
+/** The menu's items as [label, key, command] rows; separators as ['', '', '']. */
+function rows(args: string[]): string[][] {
+  const items = args.slice(args.indexOf('-y') + 2)
+  const out: string[][] = []
+  for (let i = 0; i < items.length; ) {
+    if (items[i] === '') {
+      out.push(['', '', ''])
+      i++
+    } else {
+      out.push([items[i] ?? '', items[i + 1] ?? '', items[i + 2] ?? ''])
+      i += 3
+    }
+  }
+  return out
+}
+
+test('the menu marks the shown blocks, then offers the pane, the layouts and saving', () => {
+  const args = menuArgs({
+    config: CONFIG,
+    cli: '/opt/tmux workspace/cli',
+    shown: new Set(['git-map']),
+    pane: { id: '%3', isMain: false, isFloating: false, block: 'git-map' },
+    saved: ['mine'],
+    client: '/dev/pts/3',
+    at: 'centre',
+  })
+  assert.deepEqual(args.slice(0, 13), ['display-menu', '-c', '/dev/pts/3', '-t', '%3', '-b', 'rounded', '-T', ' workspace ', '-x', 'C', '-y', 'C'])
+  const r = rows(args)
   assert.deepEqual(
-    [items[0], items[1], items[3], items[4], items[6], items[7], items[8], items[9], items[10]],
-    ['git-map', 'g', 'my notes', '', '', 'float / dock', 'x', `run-shell -b ${tmuxQuote("'/opt/tmux workspace/cli' --quiet toggle-float --pane #{pane_id}")}`, 'move'],
+    r.map(([label, key]) => `${key} ${label}`),
+    [
+      'g ● git-map',
+      ' ○ my notes',
+      ' ',
+      'x float',
+      'm move',
+      'c close',
+      ' ',
+      '1 focus',
+      '2 code',
+      '3 mine (saved)',
+      ' ',
+      's save layout…',
+    ],
   )
-  // Quiet: tmux would show the output of run-shell in the pane, so the menu's commands answer on the status line.
-  assert.equal(items[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle git-map"`)
+  // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
+  assert.equal(r[0]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle git-map"`)
+  assert.equal(r[3]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle-float --pane %3"`)
+  assert.equal(r[9]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet restore mine"`)
+  assert.match(r[11]?.[2] ?? '', /^command-prompt -p "save layout as:" -I default /)
+})
+
+test('on Claude Code\'s pane the menu has nothing to float; a floating pane docks', () => {
+  const view = { config: CONFIG, cli: 'ws', shown: new Set<string>(), saved: [], client: 'c', at: 'pane' as const }
+  const main = rows(menuArgs({ ...view, pane: { id: '%0', isMain: true, isFloating: false, block: '' } }))
+  assert.equal(main.some(([label]) => label === 'float' || label === 'move' || label === 'close'), false)
+  const args = menuArgs({ ...view, pane: { id: '%4', isMain: false, isFloating: true, block: 'notes' } })
+  assert.ok(rows(args).some(([label, key]) => label === 'dock' && key === 'x'))
+  // From a right click: at the pane's top left corner.
+  assert.deepEqual(args.slice(9, 13), ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}'])
+})
+
+test('the titles carry buttons when the mouse is on, none on Claude Code\'s pane', () => {
+  const format = borderFormat(true)
+  assert.match(format, /^ #\{pane_title\} /)
+  assert.match(format, /#\[range=control\|7\]\[#\{\?pane_floating_flag,dock,float\}\]/)
+  assert.match(format, /#\[range=control\|6\]\[≡\]/)
+  assert.match(format, /#\{\?#\{@ws-main\},,/)
+  assert.equal(borderFormat(false), ' #{pane_title} ')
+})
+
+test("a strip is shared by the blocks' shares, normalised, every row kept", () => {
+  assert.deepEqual(shareOut([20, 20], [60, 40]), [24, 16])
+  assert.deepEqual(shareOut([20, 20], [30, 20]), [24, 16])
+  assert.deepEqual(shareOut([13, 10, 10], [50, 50, 50]), [11, 11, 11])
+  assert.deepEqual(shareOut([5, 6], [50, 50]), [6, 5])
 })
 
 test('a tmux string escapes what tmux would expand', () => {
@@ -70,6 +140,7 @@ test('reads the options and the values to hand over', () => {
     pane: '%2',
     vars: { state: '/a=b' },
     quiet: false,
+    at: 'centre',
   })
   assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)
   assert.throws(() => parseArgs(['show', '--bogus']), /unknown option --bogus/)

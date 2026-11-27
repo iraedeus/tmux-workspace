@@ -6,7 +6,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 type $T = EngineInterface
 
-const USAGE = '/ws opens the menu; /ws <block> shows or hides a block; /ws save|restore|list'
+const USAGE = '/ws opens the menu; /ws <block> shows or hides a block; /ws layout <name>; /ws layouts|save|restore|list'
 
 /** Claude Code's tmux pane, or '' outside tmux. */
 async function tmuxPane($: $T): Promise<string> {
@@ -22,13 +22,13 @@ async function ws($: $T, args: string[]) {
 export function wsArgs(words: readonly string[]): string[] {
   const [first, ...rest] = words
   if (first === undefined) return ['menu']
-  if (first === 'save' || first === 'restore' || first === 'list') return [first, ...rest]
+  if (['save', 'restore', 'list', 'layout', 'layouts'].includes(first)) return [first, ...rest]
   return ['toggle', first]
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'ws', description: USAGE, argumentHint: '[block|save|restore|list]' })
+    await $.command.register({ name: 'ws', description: USAGE, argumentHint: '[block|layout <name>|layouts|save|restore|list]' })
     const pane = await tmuxPane($)
     if (pane !== '') {
       void ws($, ['attach', '--main', pane])

@@ -22,20 +22,37 @@ key = "W"
 [[block]]
 name = "side"
 cmd = "sleep 600"
+float_cmd = "sleep 601"
 key = "a"
 place = "right"
 size = "30%"
+share = "60%"
 
 [[block]]
 name = "log"
-cmd = "sleep 600; echo {state} {origin}"
+cmd = "sleep 602"
 key = "b"
+place = "right"
+share = "40%"
+
+[[block]]
+name = "pop"
+cmd = "sleep 600; echo {state} {origin}"
+key = "p"
 place = "float"
 anchor = "bottom-right"
 width = 40
 height = 10
 margin_y = 3
 show = ["task"]
+
+[[layout]]
+name = "focus"
+blocks = []
+
+[[layout]]
+name = "both"
+blocks = ["side", "log"]
 `,
 )
 
@@ -55,6 +72,7 @@ const ws = (...argv: string[]) => run([...argv, '--main', main], t)
 const opt = (name: string) => t(['show-options', '-g', '-v', '-q', name]).trim()
 const all = (): Pane[] => panes(t, main)
 const block = (name: string) => all().find(p => p.block === name)
+const startCommand = (id: string) => t(['display-message', '-p', '-t', id, '#{pane_start_command}'])
 
 before(() => {
   execFileSync('tmux', ['-L', SOCKET, '-f', '/dev/null', 'new-session', '-d', '-s', 'test', '-x', '120', '-y', '40', 'sleep 600'])
@@ -77,7 +95,7 @@ test('attach marks the pane, sets the look and binds prefix W to the menu', () =
   assert.equal(t(['show-options', '-p', '-v', '-t', main, '@ws-main']).trim(), '1')
   assert.equal(opt('pane-border-status'), 'top')
   assert.equal(opt('pane-active-border-style'), 'fg=green')
-  assert.match(t(['list-keys', '-T', 'prefix', 'W']), /display-menu .*git|display-menu .*side/)
+  assert.match(t(['list-keys', '-T', 'prefix', 'W']), /menu --pane #\{pane_id\} --client #\{client_name\}/)
   // Binding again changes nothing it would not undo.
   ws('bind')
   assert.equal(opt('@ws-saved-pane-border-status'), 'off')
@@ -95,10 +113,47 @@ test('a split block shows on the right and hides again', () => {
   assert.equal(block('side'), undefined)
 })
 
-test('an event shows its blocks once, floating at their anchor, with the values handed over', () => {
-  assert.equal(ws('event', 'task', '--set', 'state=/tmp/a b.json'), 'log')
-  assert.equal(ws('event', 'task'), '')
+test('blocks of one place share a strip, stacked in the order of the config', () => {
+  ws('show', 'log')
+  ws('show', 'side')
+  const side = block('side')
   const log = block('log')
+  assert.ok(side !== undefined && log !== undefined)
+  assert.equal(side.left, log.left, 'one strip')
+  assert.ok(side.top < log.top, `side, first in the config, on top: ${side.top} < ${log.top}`)
+  // Shares of 60% and 40%: the strip's rows split 3:2.
+  const rows = side.height + log.height
+  assert.ok(Math.abs(log.height - Math.round(rows * 0.4)) <= 1, `log takes 40% of ${rows} rows: ${log.height}`)
+  ws('detach')
+})
+
+test('a layout shows its blocks and hides the others', () => {
+  ws('show', 'pop')
+  assert.match(ws('layout', 'both'), /side, log/)
+  assert.deepEqual(all().filter(p => p.block !== '').map(p => p.block).sort(), ['log', 'side'])
+  ws('layout', 'focus')
+  assert.equal(all().filter(p => p.block !== '').length, 0)
+  assert.throws(() => ws('layout', 'nowhere'), /no layout "nowhere"/)
+})
+
+test('a floating block runs its floating view, and its own command again once docked', () => {
+  ws('layout', 'both')
+  const side = block('side')
+  assert.ok(side !== undefined)
+  assert.equal(ws('toggle-float', '--pane', side.id), 'floating')
+  assert.match(startCommand(side.id), /sleep 601/)
+  assert.equal(t(['display-message', '-p', '-t', side.id, '#{pane_title}']).trim(), 'side')
+  assert.equal(ws('toggle-float', '--pane', side.id), 'docked')
+  assert.match(startCommand(side.id), /sleep 600/)
+  // Back in the strip it shares with log.
+  assert.equal(block('side')?.left, block('log')?.left)
+  ws('layout', 'focus')
+})
+
+test('an event shows its blocks once, floating at their anchor, with the values handed over', () => {
+  assert.equal(ws('event', 'task', '--set', 'state=/tmp/a b.json'), 'pop')
+  assert.equal(ws('event', 'task'), '')
+  const log = block('pop')
   assert.ok(log !== undefined)
   assert.equal(log.isFloating, true)
   // The box (borders included) is 40x10 at x 79, y 27: the content one cell in.
@@ -108,10 +163,10 @@ test('an event shows its blocks once, floating at their anchor, with the values 
 })
 
 test('m moves a floating block to the next corner', () => {
-  const log = block('log')
+  const log = block('pop')
   assert.ok(log !== undefined)
   assert.equal(ws('move', '--pane', log.id), 'bottom-left')
-  const moved = block('log')
+  const moved = block('pop')
   assert.deepEqual([moved?.left, moved?.top], [2, 28])
 })
 
@@ -142,7 +197,16 @@ test('save and restore bring the blocks back where they were', () => {
 })
 
 test('a block not in the config is named in the error', () => {
-  assert.throws(() => ws('show', 'lazygit'), /no block "lazygit" in the config \(blocks: side, log\)/)
+  assert.throws(() => ws('show', 'lazygit'), /no block "lazygit" in the config \(blocks: side, log, pop\)/)
+})
+
+test('bind sets up the mouse: buttons in the titles, double click, right click, dragging a float', () => {
+  assert.match(opt('pane-border-format'), /range=control\|7/)
+  assert.match(t(['list-keys', '-T', 'root', 'DoubleClick1Border']), /toggle-float/)
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDown3Border']), /menu/)
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDrag1Border']), /pane_floating_flag.*move-pane -M.*resize-pane -M/)
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDown1Control7']), /toggle-float/)
+  assert.match(t(['list-keys', '-T', 'prefix', 'W']), /menu --pane/)
 })
 
 test('unbind puts the look and the key back as they were', () => {
@@ -151,5 +215,9 @@ test('unbind puts the look and the key back as they were', () => {
   assert.equal(opt('pane-active-border-style'), activeBefore)
   assert.equal(opt('@ws-cli'), '')
   assert.throws(() => t(['list-keys', '-T', 'prefix', 'W']))
+  // tmux's own mouse bindings are back.
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDrag1Border']), /resize-pane -M$/m)
+  assert.match(t(['list-keys', '-T', 'root', 'MouseDown1Control7']), /break-pane -W/)
+  assert.throws(() => t(['list-keys', '-T', 'root', 'DoubleClick1Border']))
   assert.match(run(['unbind'], t), /nothing was bound/)
 })

@@ -1,14 +1,16 @@
 // tmux-workspace: blocks around Claude Code in tmux. See README.md.
 
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { ConfigError, DEFAULT_CONFIG, loadConfig, ROOT, userConfigPath } from './config.ts'
 import {
+  applyLayout,
   bind,
   clientOf,
+  close,
   hide,
   hideAll,
   mainPane,
@@ -35,10 +37,14 @@ const USAGE = `usage: tmux-workspace <command> [options]
   toggle-float        float the pane, or dock a floating one   (--pane %N)
   move                move a floating pane to the next corner,
                       or swap a tiled one with the next pane   (--pane %N)
+  close               hide the block in the pane                (--pane %N)
+  layout <name>       show a layout's blocks and hide the rest (from the
+                      config, or one saved with save)
+  layouts             the layouts by key
   save [name]         remember which blocks are shown and where
   restore [name]      bring back what save remembered
   event <name>        show the blocks that show on it (task, git)
-  menu                open the menu on the window's client
+  menu                open the menu                 (--pane %N, --client, --at pane)
   list                the blocks and where they are
   attach              mark this pane as Claude Code's and bind
   detach              hide this window's blocks
@@ -51,6 +57,8 @@ options:
   --main %N           Claude Code's pane (default: the marked one in the window)
   --pane %N           the pane a command acts on (default: the active one)
   --set name=value    a value for {name} in block commands (repeatable)
+  --client NAME       the tmux client to open the menu on
+  --at centre|pane    the menu in the middle, or at the pane's top left
   --quiet             answer on the tmux status line (the menu uses it)`
 
 export const CLI = join(ROOT, 'cli', 'tmux-workspace')
@@ -81,13 +89,15 @@ type Parsed = {
   rest: string[]
   main?: string
   pane?: string
+  client?: string
+  at: 'centre' | 'pane'
   vars: Record<string, string>
   /** Answer on the tmux status line, not on stdout: for key bindings and the menu. */
   quiet: boolean
 }
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, at: 'centre' }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -98,6 +108,12 @@ export function parseArgs(argv: readonly string[]): Parsed {
     if (a === '--quiet') out.quiet = true
     else if (a === '--main') out.main = value()
     else if (a === '--pane') out.pane = value()
+    else if (a === '--client') out.client = value()
+    else if (a === '--at') {
+      const at = value()
+      if (at !== 'centre' && at !== 'pane') throw new WorkspaceError(`--at takes centre or pane, not "${at}"`)
+      out.at = at
+    }
     else if (a === '--set') {
       const pair = value()
       const at = pair.indexOf('=')
@@ -108,6 +124,18 @@ export function parseArgs(argv: readonly string[]): Parsed {
     else out.rest.push(a)
   }
   return out
+}
+
+/** The layouts saved with `save`, by name. */
+function savedLayouts(): string[] {
+  try {
+    return readdirSync(join(stateDir(), 'layouts'))
+      .filter(f => f.endsWith('.json'))
+      .map(f => f.slice(0, -'.json'.length))
+      .sort()
+  } catch {
+    return []
+  }
 }
 
 function layoutFile(name: string): string {
@@ -135,7 +163,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
   }
   if (command === 'unbind') return unbind(t) ? 'the look and the key are back as they were' : 'nothing was bound'
 
-  const ctx: Context = { t, config, main: mainPane(t, args.main), blocksDir: BLOCKS }
+  const ctx: Context = { t, config, main: mainPane(t, args.main, args.pane), blocksDir: BLOCKS }
   const target = () => args.pane ?? panes(t, ctx.main).find(p => p.isActive)?.id ?? ctx.main
   const block = () => {
     const name = rest[0]
@@ -162,6 +190,20 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       return toggleFloat(ctx, target())
     case 'move':
       return move(ctx, target())
+    case 'close':
+      return close(ctx, target())
+    case 'layout': {
+      const name = rest[0]
+      if (name === undefined) throw new WorkspaceError('layout needs a name')
+      if (config.layouts.some(l => l.name === name)) return `layout ${name}: ${applyLayout(ctx, name).join(', ') || 'no blocks'}`
+      if (savedLayouts().includes(name)) return run(['restore', name, '--main', ctx.main], t)
+      throw new WorkspaceError(`no layout "${name}" (layouts: ${[...config.layouts.map(l => l.name), ...savedLayouts()].join(', ')})`)
+    }
+    case 'layouts':
+      return [
+        ...config.layouts.map(l => `${l.key} ${l.name.padEnd(12)} ${l.blocks.join(', ') || '(no blocks)'}`),
+        ...savedLayouts().map(n => `  ${n.padEnd(12)} (saved)`),
+      ].join('\n')
     case 'event': {
       const name = rest[0]
       if (name === undefined) throw new WorkspaceError('event needs a name')
@@ -181,8 +223,20 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       return `restored ${shown.join(', ') || 'no blocks'}`
     }
     case 'menu': {
-      const client = clientOf(t, ctx.main)
-      t(['display-menu', '-c', client, '-t', ctx.main, ...menuArgs(config, CLI).slice(1)])
+      const all = panes(t, ctx.main)
+      const id = target()
+      const pane = all.find(p => p.id === id) ?? { id, isMain: false, isFloating: false, block: '' }
+      t(
+        menuArgs({
+          config,
+          cli: CLI,
+          shown: new Set(all.filter(p => p.block !== '').map(p => p.block)),
+          pane,
+          saved: savedLayouts(),
+          client: args.client ?? clientOf(t, ctx.main),
+          at: args.at,
+        }),
+      )
       return ''
     }
     case 'list':

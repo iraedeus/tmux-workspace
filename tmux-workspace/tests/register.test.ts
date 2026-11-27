@@ -47,15 +47,17 @@ test('a session in tmux marks its pane and binds; its end hides the blocks', asy
   ])
 })
 
-test('/ws opens the menu, /ws <block> toggles it, save and restore pass through', async ($, on) => {
+test('/ws opens the menu, /ws <block> toggles it, layouts, save and restore pass through', async ($, on) => {
   const { runs } = engine(on)
   await $.command.run(ws(''))
   await $.command.run(ws('git-map'))
   await $.command.run(ws('save focus'))
+  await $.command.run(ws('layout side'))
   expect(cli(runs)).toEqual([
     ['menu', '--main', '%7'],
     ['toggle', 'git-map', '--main', '%7'],
     ['save', 'focus', '--main', '%7'],
+    ['layout', 'side', '--main', '%7'],
   ])
 })
 
