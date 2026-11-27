@@ -3,7 +3,9 @@ import { test } from 'node:test'
 
 import { parseArgs } from '../src/cli.ts'
 import { parseConfig } from '../src/config.ts'
-import { bindings, borderFormat, expand, floatBox, keysText, projectKey, resizeHook, resizeTo, isSupported, lookOptions, menuArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
+import { menuSize } from '../src/menuView.ts'
+import type { MenuItem } from '../src/menuView.ts'
+import { bindings, borderFormat, expand, floatBox, keysText, projectKey, resizeHook, resizeTo, isSupported, lookOptions, menuItems, menuPopupArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(
@@ -45,33 +47,22 @@ const CONFIG = parseConfig(
 )
 
 /** The menu's items as [label, key, command] rows; separators as ['', '', '']. */
-function rows(args: string[]): string[][] {
-  const items = args.slice(args.indexOf('-y') + 2)
-  const out: string[][] = []
-  for (let i = 0; i < items.length; ) {
-    if (items[i] === '') {
-      out.push(['', '', ''])
-      i++
-    } else {
-      out.push([items[i] ?? '', items[i + 1] ?? '', items[i + 2] ?? ''])
-      i += 3
-    }
-  }
-  return out
+function rows(items: readonly MenuItem[]): string[][] {
+  return items.map(i => [i.label, i.key, i.command])
 }
 
 test('the menu marks the shown blocks, then offers the pane, the layouts and saving', () => {
-  const args = menuArgs({
+  const view = {
     config: CONFIG,
     cli: '/opt/tmux workspace/cli',
     shown: new Set(['git-map']),
     pane: { id: '%3', isMain: false, isFloating: false, block: 'git-map' },
     saved: ['mine'],
     client: '/dev/pts/3',
-    at: 'centre',
-  })
-  assert.deepEqual(args.slice(0, 13), ['display-menu', '-c', '/dev/pts/3', '-t', '%3', '-b', 'rounded', '-T', ' workspace ', '-x', 'C', '-y', 'C'])
-  const r = rows(args)
+    at: 'centre' as const,
+  }
+  const items = menuItems(view)
+  const r = rows(items)
   assert.deepEqual(
     r.map(([label, key]) => `${key} ${label}`),
     [
@@ -90,26 +81,35 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
       ' ',
       's save layout…',
       '? keys…',
-      ' -Alt+Shift+letter, Alt+1…9, Alt+`',
+      ' Alt+Shift+letter, Alt+1…9, Alt+`',
     ],
   )
   // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
   assert.equal(r[0]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle git-map"`)
   assert.equal(r[3]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle-float --pane %3"`)
   assert.equal(r[11]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet restore mine"`)
-  assert.match(r[13]?.[2] ?? '', /^command-prompt -p "save layout as:" -I default /)
-  assert.match(r[14]?.[2] ?? '', /^display-popup -E .*keys --wait/)
+  // Run after the menu has closed, outside any client: these name theirs.
+  assert.match(r[13]?.[2] ?? '', /^command-prompt -t "\/dev\/pts\/3" -p "save layout as:" -I default /)
+  assert.match(r[14]?.[2] ?? '', /^display-popup -c "\/dev\/pts\/3" -E .*keys --wait/)
   assert.equal(r[5]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet resize + --pane %3"`)
+  // The note at the end runs nothing.
+  assert.equal(r[15]?.[2], '')
+  // A popup, not display-menu: tmux 3.8 erases a menu over a pane that clears or scrolls.
+  assert.deepEqual(menuPopupArgs(view, items, 'ui'), [
+    'display-popup', '-c', '/dev/pts/3', '-t', '%3', '-b', 'rounded', '-T', ' workspace ',
+    '-x', 'C', '-y', 'C', '-w', String(menuSize(items).columns + 2), '-h', '18', '-E', 'ui',
+  ])
 })
 
 test('on Claude Code\'s pane the menu has nothing to float; a floating pane docks', () => {
   const view = { config: CONFIG, cli: 'ws', shown: new Set<string>(), saved: [], client: 'c', at: 'pane' as const }
-  const main = rows(menuArgs({ ...view, pane: { id: '%0', isMain: true, isFloating: false, block: '' } }))
+  const main = rows(menuItems({ ...view, pane: { id: '%0', isMain: true, isFloating: false, block: '' } }))
   assert.equal(main.some(([label]) => ['float', 'move', 'bigger', 'smaller', 'close'].includes(label ?? '')), false)
-  const args = menuArgs({ ...view, pane: { id: '%4', isMain: false, isFloating: true, block: 'notes' } })
-  assert.ok(rows(args).some(([label, key]) => label === 'dock' && key === 'x'))
+  const floating = { ...view, pane: { id: '%4', isMain: false, isFloating: true, block: 'notes' } }
+  const items = menuItems(floating)
+  assert.ok(rows(items).some(([label, key]) => label === 'dock' && key === 'x'))
   // From a right click: at the pane's top left corner.
-  assert.deepEqual(args.slice(9, 13), ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}'])
+  assert.deepEqual(menuPopupArgs(floating, items, 'ui').slice(9, 13), ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}'])
 })
 
 test('the titles carry buttons when the mouse is on, none on Claude Code\'s pane', () => {

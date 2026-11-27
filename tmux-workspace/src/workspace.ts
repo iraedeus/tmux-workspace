@@ -5,6 +5,8 @@
 
 import { ANCHORS } from './config.ts'
 import type { Anchor, Block, Config, Size } from './config.ts'
+import { menuSize } from './menuView.ts'
+import type { MenuItem } from './menuView.ts'
 
 /** Runs one tmux command; answers its output, throws when tmux refuses. */
 export type Tmux = (args: string[], input?: string) => string
@@ -545,24 +547,28 @@ export type MenuView = {
 
 /**
  * The menu, built each time it opens: the blocks (● shown), what to do with
- * this pane, the layouts on 1 to 9, and saving one.
+ * this pane, the layouts on 1 to 9, and saving one. Each item's command is a
+ * tmux command, run once the menu has closed, outside any client: the ones
+ * that need a client name it.
  */
-export function menuArgs(view: MenuView): string[] {
+export function menuItems(view: MenuView): MenuItem[] {
   const { config, cli, pane } = view
   // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
   const shell = (args: string) => `${shellQuote(cli)} --quiet ${args}`
   const run = (args: string) => `run-shell -b ${tmuxQuote(shell(args))}`
-  const items: string[] = []
+  const item = (label: string, key: string, command: string): MenuItem => ({ label, key, command })
+  const rule = item('', '', '')
+  const items: MenuItem[] = []
   for (const b of config.blocks) {
-    items.push(`${view.shown.has(b.name) ? '●' : '○'} ${b.title}`, b.key ?? '', run(`toggle ${shellQuote(b.name)}`))
+    items.push(item(`${view.shown.has(b.name) ? '●' : '○'} ${b.title}`, b.key ?? '', run(`toggle ${shellQuote(b.name)}`)))
   }
   if (!pane.isMain) {
-    items.push('')
-    items.push(pane.isFloating ? 'dock' : 'float', 'x', run(`toggle-float --pane ${pane.id}`))
-    items.push('move', 'm', run(`move --pane ${pane.id}`))
-    items.push('bigger', '+', run(`resize + --pane ${pane.id}`))
-    items.push('smaller', '-', run(`resize - --pane ${pane.id}`))
-    items.push('close', 'c', run(`close --pane ${pane.id}`))
+    items.push(rule)
+    items.push(item(pane.isFloating ? 'dock' : 'float', 'x', run(`toggle-float --pane ${pane.id}`)))
+    items.push(item('move', 'm', run(`move --pane ${pane.id}`)))
+    items.push(item('bigger', '+', run(`resize + --pane ${pane.id}`)))
+    items.push(item('smaller', '-', run(`resize - --pane ${pane.id}`)))
+    items.push(item('close', 'c', run(`close --pane ${pane.id}`)))
   }
   const layouts = [
     ...config.layouts.map(l => ({ label: l.name, args: `layout ${shellQuote(l.name)}` })),
@@ -570,14 +576,25 @@ export function menuArgs(view: MenuView): string[] {
       .filter(n => !config.layouts.some(l => l.name === n))
       .map(n => ({ label: `${n} (saved)`, args: `restore ${shellQuote(n)}` })),
   ]
-  if (layouts.length > 0) items.push('')
-  layouts.forEach((l, i) => items.push(l.label, i < 9 ? String(i + 1) : '', run(l.args)))
-  items.push('')
-  items.push('save layout…', 's', `command-prompt -p "save layout as:" -I default ${tmuxQuote(`run-shell -b ${tmuxQuote(shell('save %1'))}`)}`)
-  items.push('keys…', '?', `display-popup -E -w 76 -h 26 -T " keys " ${tmuxQuote(`${shellQuote(cli)} keys --wait`)}`)
-  if (config.look.alt) items.push('-Alt+Shift+letter, Alt+1…9, Alt+`', '', '')
+  if (layouts.length > 0) items.push(rule)
+  layouts.forEach((l, i) => items.push(item(l.label, i < 9 ? String(i + 1) : '', run(l.args))))
+  items.push(rule)
+  const client = tmuxQuote(view.client)
+  items.push(item('save layout…', 's', `command-prompt -t ${client} -p "save layout as:" -I default ${tmuxQuote(`run-shell -b ${tmuxQuote(shell('save %1'))}`)}`))
+  items.push(item('keys…', '?', `display-popup -c ${client} -E -w 76 -h 26 -T " keys " ${tmuxQuote(`${shellQuote(cli)} keys --wait`)}`))
+  if (config.look.alt) items.push(item('Alt+Shift+letter, Alt+1…9, Alt+`', '', ''))
+  return items
+}
+
+/**
+ * The popup the menu runs in, `ui` its command: in the middle, or from a
+ * click at the pane's top left. Its size is the menu's, borders included.
+ */
+export function menuPopupArgs(view: MenuView, items: readonly MenuItem[], ui: string): string[] {
+  const { columns, rows } = menuSize(items)
   const where = view.at === 'centre' ? ['-x', 'C', '-y', 'C'] : ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}']
-  return ['display-menu', '-c', view.client, '-t', pane.id, '-b', config.look.menuBorder, '-T', ' workspace ', ...where, ...items]
+  const size = ['-w', String(columns + 2), '-h', String(rows + 2)]
+  return ['display-popup', '-c', view.client, '-t', view.pane.id, '-b', view.config.look.menuBorder, '-T', ' workspace ', ...where, ...size, '-E', ui]
 }
 
 /**
@@ -640,7 +657,8 @@ export function lookOptions(config: Config): [string, string][] {
 /** What `bind` binds: the menu key, and with the mouse on, the clicks. */
 export function bindings(config: Config, cli: string): { table: string; key: string; command: string[] }[] {
   const shell = (args: string) => `${shellQuote(cli)} --quiet ${args}`
-  const menuAt = (at: string) => shell(`menu --pane #{pane_id} --client #{client_name}${at === 'pane' ? ' --at pane' : ''}`)
+  // Already in the background: the menu command may wait for its popup.
+  const menuAt = (at: string) => shell(`menu --pane #{pane_id} --client #{client_name}${at === 'pane' ? ' --at pane' : ''} --wait`)
   const out = [{ table: 'prefix', key: config.look.key, command: ['run-shell', '-b', menuAt('centre')] }]
   if (config.look.alt) {
     // Alt+Shift: Alt alone is the prompt's word movement (Alt+B, Alt+F).

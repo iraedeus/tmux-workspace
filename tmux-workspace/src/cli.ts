@@ -1,8 +1,8 @@
 // tmux-workspace: blocks around Claude Code in tmux. See README.md.
 
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { ConfigError, DEFAULT_CONFIG, loadConfig, ROOT, userConfigPath } from './config.ts'
@@ -18,7 +18,8 @@ import {
   keysText,
   mainPane,
   markMain,
-  menuArgs,
+  menuItems,
+  menuPopupArgs,
   move,
   onEvent,
   panes,
@@ -30,6 +31,7 @@ import {
   toggle,
   toggleFloat,
   unbind,
+  shellQuote,
   WorkspaceError,
 } from './workspace.ts'
 import type { Context, SavedBlock, Tmux } from './workspace.ts'
@@ -52,7 +54,8 @@ const USAGE = `usage: tmux-workspace <command> [options]
   restore [name]      bring back what save remembered
   event <name>        show the blocks that show on it (task, git, plan)
   set                 keep the --set values for the block commands
-  menu                open the menu                 (--pane %N, --client, --at pane)
+  menu [--wait]       open the menu                 (--pane %N, --client, --at pane);
+                      --wait: stay until it closes, then run the choice
   list                the blocks and where they are
   attach              mark this pane as Claude Code's, bind, and bring back
                       the project's last layout (or the start layout)
@@ -274,17 +277,26 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       const all = panes(t, ctx.main)
       const id = target()
       const pane = all.find(p => p.id === id) ?? { id, isMain: false, isFloating: false, block: '' }
-      t(
-        menuArgs({
-          config,
-          cli: CLI,
-          shown: new Set(all.filter(p => p.block !== '').map(p => p.block)),
-          pane,
-          saved: savedLayouts(),
-          client: args.client ?? clientOf(t, ctx.main),
-          at: args.at,
-        }),
-      )
+      const client = args.client ?? clientOf(t, ctx.main)
+      if (!args.wait) {
+        // The popup holds whoever opens it until it closes: /ws must not wait.
+        const again = ['--quiet', 'menu', '--main', ctx.main, '--pane', id, '--client', client, '--at', args.at, '--wait']
+        t(['run-shell', '-b', [CLI, ...again].map(shellQuote).join(' ')])
+        return ''
+      }
+      const view = { config, cli: CLI, shown: new Set(all.filter(p => p.block !== '').map(p => p.block)), pane, saved: savedLayouts(), client, at: args.at }
+      const items = menuItems(view)
+      const dir = mkdtempSync(join(tmpdir(), 'tmux-workspace-menu-'))
+      try {
+        writeFileSync(join(dir, 'items.json'), JSON.stringify(items))
+        const ui = [process.execPath, '--experimental-strip-types', '--no-warnings', join(ROOT, 'src', 'menuUi.ts'), dir]
+        t(menuPopupArgs(view, items, ui.map(shellQuote).join(' ')))
+        const chosen = existsSync(join(dir, 'chosen')) ? items[Number(readFileSync(join(dir, 'chosen'), 'utf8'))] : undefined
+        // Run once the popup is gone: a command opening its own popup needs the client free.
+        if (chosen !== undefined && chosen.command !== '') t(['source-file', '-'], chosen.command)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
       return ''
     }
     case 'list':
