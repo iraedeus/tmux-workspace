@@ -55,6 +55,18 @@ depends on the pane it opened on.
 | `c` | close the block in the pane |
 | `1`–`9` | switch to a layout: the config's, then the ones you saved |
 | `s` | save the layout under a name |
+| `?` | every key the config gives |
+
+Without the prefix (`[workspace].alt`, on by default), Alt+Shift so as not to
+take the prompt's Alt+B and Alt+F:
+
+| Key | Does |
+|---|---|
+| `Alt+Shift+G`, `Alt+Shift+B`, … | show or hide that block |
+| `Alt+1`–`Alt+9` | switch to a layout of the config |
+| `Alt+Shift+W` | the menu |
+| `Alt+Shift+X` | float or dock the active pane |
+| ``Alt+` `` | back and forth between Claude Code and the block last used |
 
 With the mouse (`[workspace].mouse`, on by default):
 
@@ -85,12 +97,31 @@ A block may look different while it floats: `float_cmd` runs instead of `cmd`
 then. git-map's floating view is its mini-map, branches and hashes without
 the subjects; docked, it is the full graph again.
 
+## The plan block
+
+The agent's plan as a checklist: done, in progress (in its present tense:
+"Writing the parser") and to do, with the count done at the top. The mod
+follows Claude's task tools (TodoWrite, TaskCreate, TaskUpdate, TaskList) into
+a file per session. A new plan pops the block up floating at the top right;
+later updates redraw it without reopening it once you closed it. `p` shows it
+in the right strip, between git-map and bg-log.
+
+## Narrow windows
+
+Below `[workspace].narrow` columns (110 by default, 0 never) the strips float,
+one block per corner, so they don't squeeze Claude Code; once the window is
+wide again they dock back.
+
 ## Layouts
 
 A `[[layout]]` names the blocks to show; switching to it shows them at their
 places and hides the others. The menu's `1` to `9` are the config's layouts,
 then the ones saved with `s` (or `tmux-workspace save <name>`), which keep
 where each block was, floating ones included.
+
+Each project remembers its layout (`[workspace].remember`): a session leaves
+it when it ends, and the next session started in that repository opens with
+it. Where nothing is remembered, `[workspace].start_layout` is the start.
 
 ```toml
 [[layout]]
@@ -113,6 +144,10 @@ blocks = ["git-map", "bg-log"]
 key = "W"                # prefix W opens the menu
 titles = true            # each pane's title in its top border
 mouse = true             # buttons in the titles, double and right click, dragging floats
+alt = true               # Alt+Shift+block key, Alt+1…9, Alt+Shift+W/X, Alt+`
+remember = true          # each project's last layout comes back
+narrow = 110             # below this many columns the strips float; 0 never
+start_layout = "git"     # where no layout is remembered
 border = "single"        # single | double | heavy | simple
 active = "green"         # terminal colour names: the terminal's own theme
 inactive = "brightblack"
@@ -141,7 +176,7 @@ height = "80%"
 | `width`, `height` | a floating or modal box, borders included | `"50%"`, `"40%"` |
 | `anchor` | a floating box's corner: `top-right`, `bottom-right`, `bottom-left`, `top-left`, `centre` | `top-right` |
 | `margin_x`, `margin_y` | cells kept clear from the window's edges | `1`, `1` |
-| `show` | events it shows on by itself: `task` (Claude started a background command), `git` (Claude ran git) | none |
+| `show` | events it shows on by itself: `task` (Claude started a background command), `git` (Claude ran git), `plan` (Claude made a new plan) | none |
 
 bg-log by default: its key and the layouts put it in the right strip; a
 background command Claude starts pops it up floating at the bottom right, and
