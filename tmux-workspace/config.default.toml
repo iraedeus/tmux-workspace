@@ -11,28 +11,51 @@
 [workspace]
 key = "W"              # prefix W opens the menu
 titles = true          # the title of each pane in its top border
+mouse = true           # buttons in the titles, double click to float, right click for the menu
 border = "single"      # single | double | heavy | simple (tmux panes have no rounded corners)
 active = "green"       # terminal colour names: the colours come from the terminal's theme
 inactive = "brightblack"
 menu_border = "rounded"
 
+# Blocks with the same place share one strip, stacked in this order.
+
 [[block]]
 name = "git-map"
 cmd = "{blocks}/gitmap --cwd {cwd} --pane {main}"
+float_cmd = "{blocks}/gitmap-mini --cwd {cwd} --pane {main}"   # floating: branches and hashes only
 key = "g"
 place = "right"        # right | left | top | bottom | float | modal
-size = "35%"
+size = "35%"           # the strip's width
+width = 48             # the floating box
+height = 12
 
 [[block]]
 name = "bg-log"
-cmd = "{blocks}/bglog --block --origin {origin} --pane {main} --state {state} --cwd {cwd}"
+cmd = "{blocks}/bglog --block --pane {main} --state {state} --cwd {cwd}"
 key = "b"
-place = "float"
-anchor = "bottom-right"  # top-right | bottom-right | bottom-left | top-left | centre
+place = "right"        # under git-map when both are up
+share = "40%"          # its part of the strip
 width = 60
 height = 12
-margin_y = 5           # rows kept clear above the window's bottom: Claude Code's prompt
+anchor = "bottom-right"
+margin_y = 5           # floating, it keeps clear of Claude Code's prompt
 show = ["task"]        # shows when Claude starts a background command
+# With --origin {origin} in cmd it closes 8 s after the last command ends,
+# when a command showed it.
+
+# Layouts: the menu's 1 to 9, `/ws layout <name>` from the prompt.
+
+[[layout]]
+name = "focus"
+blocks = []
+
+[[layout]]
+name = "git"
+blocks = ["git-map"]
+
+[[layout]]
+name = "side"
+blocks = ["git-map", "bg-log"]
 
 # Any program is a block. With lazygit installed:
 #

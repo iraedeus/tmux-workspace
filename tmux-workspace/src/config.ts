@@ -24,8 +24,8 @@ export const MENU_BORDERS = ['single', 'rounded', 'double', 'heavy', 'simple', '
 /** Events a block can show on: a background command started, Claude ran git. */
 export const EVENTS = ['task', 'git'] as const
 
-/** Keys the menu keeps for itself. */
-export const MENU_KEYS = ['x', 'm', 's', 'r', 'q']
+/** Letters the menu keeps for itself; its digits are the layouts'. */
+export const MENU_KEYS = ['x', 'm', 's', 'c']
 
 export type Size = { value: number; isPercent: boolean }
 
@@ -35,8 +35,12 @@ export type Block = {
   title: string
   key?: string
   place: Place
+  /** Run instead of `cmd` while the block floats: a smaller view, say. */
+  floatCmd?: string
   /** A split's width (left, right) or height (top, bottom). */
   size: Size
+  /** Its part of a strip it shares with other blocks of the same place. */
+  share: Size
   /** A floating or modal pane's box, borders included. */
   width: Size
   height: Size
@@ -51,18 +55,46 @@ export type Look = {
   key: string
   /** Pane titles in the top border of every pane. */
   titles: boolean
+  /** Buttons in the titles, double click, right click and dragging a floating title. */
+  mouse: boolean
   border: string
   active: string
   inactive: string
   menuBorder: string
 }
 
-export type Config = { look: Look; blocks: Block[] }
+/** A named set of blocks, shown at their places: the menu's 1 to 9. */
+export type Layout = { name: string; key: string; blocks: string[] }
+
+export type Config = { look: Look; blocks: Block[]; layouts: Layout[] }
 
 export class ConfigError extends Error {}
 
-const LOOK_KEYS = ['key', 'titles', 'border', 'active', 'inactive', 'menu_border']
-const BLOCK_KEYS = ['name', 'cmd', 'title', 'key', 'place', 'size', 'width', 'height', 'anchor', 'margin_x', 'margin_y', 'show']
+const LOOK_KEYS = ['key', 'titles', 'mouse', 'border', 'active', 'inactive', 'menu_border']
+const BLOCK_KEYS = [
+  'name',
+  'cmd',
+  'float_cmd',
+  'title',
+  'key',
+  'place',
+  'size',
+  'share',
+  'width',
+  'height',
+  'anchor',
+  'margin_x',
+  'margin_y',
+  'show',
+]
+const LAYOUT_KEYS = ['name', 'blocks']
+const MAX_LAYOUTS = 9
+
+function flag(where: string, v: TomlValue | undefined, fallback: boolean): boolean {
+  if (v === undefined) return fallback
+  if (typeof v !== 'boolean') fail(where, 'must be true or false')
+  return v
+}
 
 function fail(where: string, message: string): never {
   throw new ConfigError(`${where}: ${message}`)
@@ -115,18 +147,18 @@ function asTable(where: string, v: TomlValue | undefined): TomlTable {
 
 export function parseConfig(text: string): Config {
   const doc = parseToml(text)
-  unknownKeys('config', doc, ['workspace', 'block'])
+  unknownKeys('config', doc, ['workspace', 'block', 'layout'])
   const ws = asTable('[workspace]', doc.workspace)
   unknownKeys('[workspace]', ws, LOOK_KEYS)
   const look: Look = {
     key: str('[workspace].key', ws.key, 'W'),
-    titles: ws.titles === undefined ? true : ws.titles === true,
+    titles: flag('[workspace].titles', ws.titles, true),
+    mouse: flag('[workspace].mouse', ws.mouse, true),
     border: oneOf('[workspace].border', ws.border, BORDERS, 'single'),
     active: str('[workspace].active', ws.active, 'green'),
     inactive: str('[workspace].inactive', ws.inactive, 'brightblack'),
     menuBorder: oneOf('[workspace].menu_border', ws.menu_border, MENU_BORDERS, 'rounded'),
   }
-  if (ws.titles !== undefined && typeof ws.titles !== 'boolean') fail('[workspace].titles', 'must be true or false')
   if (look.key.length !== 1) fail('[workspace].key', 'must be one key, such as "W"')
 
   const raw = doc.block ?? []
@@ -141,7 +173,7 @@ export function parseConfig(text: string): Config {
     if (blocks.some(b => b.name === name)) fail(`${where}.name`, 'is used by two blocks')
     const key = t.key === undefined ? undefined : str(`${where}.key`, t.key)
     if (key !== undefined) {
-      if (!/^[a-z0-9]$/.test(key)) fail(`${where}.key`, 'must be one lowercase letter or digit')
+      if (!/^[a-z]$/.test(key)) fail(`${where}.key`, "must be one lowercase letter (digits are the layouts')")
       if (MENU_KEYS.includes(key)) fail(`${where}.key`, `is the menu's own (${MENU_KEYS.join(', ')})`)
       if (blocks.some(b => b.key === key)) fail(`${where}.key`, `is taken by another block`)
     }
@@ -152,13 +184,16 @@ export function parseConfig(text: string): Config {
       }
       return s
     })
+    const floatCmd = t.float_cmd === undefined ? undefined : str(`${where}.float_cmd`, t.float_cmd)
     blocks.push({
       name,
       cmd: str(`${where}.cmd`, t.cmd),
+      ...(floatCmd === undefined ? {} : { floatCmd }),
       title: str(`${where}.title`, t.title, name),
       ...(key === undefined ? {} : { key }),
       place: oneOf(`${where}.place`, t.place, PLACES, 'right'),
       size: parseSize(`${where}.size`, t.size, '35%'),
+      share: parseSize(`${where}.share`, t.share, '50%'),
       width: parseSize(`${where}.width`, t.width, '50%'),
       height: parseSize(`${where}.height`, t.height, '40%'),
       anchor: oneOf(`${where}.anchor`, t.anchor, ANCHORS, 'top-right'),
@@ -167,7 +202,26 @@ export function parseConfig(text: string): Config {
       show,
     })
   })
-  return { look, blocks }
+  const rawLayouts = doc.layout ?? []
+  if (!Array.isArray(rawLayouts)) fail('layout', 'must be written [[layout]]')
+  if (rawLayouts.length > MAX_LAYOUTS) fail('[[layout]]', `at most ${MAX_LAYOUTS}: the menu's keys are 1 to 9`)
+  const layouts: Layout[] = []
+  rawLayouts.forEach((entry, i) => {
+    const t = asTable(`[[layout]] ${i + 1}`, entry)
+    const name = str(`[[layout]] ${i + 1}.name`, t.name)
+    const where = `[[layout]] "${name}"`
+    unknownKeys(where, t, LAYOUT_KEYS)
+    if (!/^[A-Za-z0-9_-]+$/.test(name)) fail(`${where}.name`, 'may hold letters, digits, - and _ only')
+    if (layouts.some(l => l.name === name)) fail(`${where}.name`, 'is used by two layouts')
+    if (t.blocks === undefined) fail(`${where}.blocks`, 'is missing (an empty list hides every block)')
+    if (!Array.isArray(t.blocks)) fail(`${where}.blocks`, 'must be a list of block names')
+    const names = t.blocks.map(b => {
+      if (typeof b !== 'string' || !blocks.some(x => x.name === b)) fail(`${where}.blocks`, `names no block "${String(b)}"`)
+      return b
+    })
+    layouts.push({ name, key: String(i + 1), blocks: names })
+  })
+  return { look, blocks, layouts }
 }
 
 /** The tmux-workspace folder, which holds the default config. */

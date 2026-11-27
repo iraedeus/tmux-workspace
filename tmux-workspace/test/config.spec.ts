@@ -5,15 +5,17 @@ import { test } from 'node:test'
 import { ConfigError, DEFAULT_CONFIG, parseConfig, userConfigPath } from '../src/config.ts'
 
 test('fills what a block leaves out', () => {
-  const { look, blocks } = parseConfig('[[block]]\nname = "git-map"\ncmd = "gitmap"')
+  const { look, blocks, layouts } = parseConfig('[[block]]\nname = "git-map"\ncmd = "gitmap"')
   assert.deepEqual(look, {
     key: 'W',
     titles: true,
+    mouse: true,
     border: 'single',
     active: 'green',
     inactive: 'brightblack',
     menuBorder: 'rounded',
   })
+  assert.deepEqual(layouts, [])
   assert.deepEqual(blocks, [
     {
       name: 'git-map',
@@ -21,6 +23,7 @@ test('fills what a block leaves out', () => {
       title: 'git-map',
       place: 'right',
       size: { value: 35, isPercent: true },
+      share: { value: 50, isPercent: true },
       width: { value: 50, isPercent: true },
       height: { value: 40, isPercent: true },
       anchor: 'top-right',
@@ -28,6 +31,23 @@ test('fills what a block leaves out', () => {
       marginY: 1,
       show: [],
     },
+  ])
+})
+
+test('a block may look different floating, and share its strip', () => {
+  const { blocks } = parseConfig('[[block]]\nname = "a"\ncmd = "full"\nfloat_cmd = "mini"\nshare = "60%"')
+  assert.equal(blocks[0]?.floatCmd, 'mini')
+  assert.deepEqual(blocks[0]?.share, { value: 60, isPercent: true })
+})
+
+test('layouts name the blocks they show, in order, and get the keys 1 to 9', () => {
+  const { layouts } = parseConfig(
+    '[[block]]\nname = "a"\ncmd = "x"\n[[block]]\nname = "b"\ncmd = "y"\n' +
+      '[[layout]]\nname = "focus"\nblocks = []\n[[layout]]\nname = "both"\nblocks = ["b", "a"]',
+  )
+  assert.deepEqual(layouts, [
+    { name: 'focus', key: '1', blocks: [] },
+    { name: 'both', key: '2', blocks: ['b', 'a'] },
   ])
 })
 
@@ -50,6 +70,11 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
     ['[workspace]\nborder = "rounded"', /\[workspace\]\.border: must be one of single, double, heavy, simple/],
     ['[workspace]\nkey = "Ww"', /\[workspace\]\.key: must be one key/],
     ['[look]\nkey = "W"', /config\.look: is not a setting/],
+    ['[[block]]\nname = "a"\ncmd = "x"\nkey = "1"', /\.key: must be one lowercase letter \(digits are the layouts'\)/],
+    ['[[layout]]\nname = "l"\nblocks = ["ghost"]', /\[\[layout\]\] "l"\.blocks: names no block "ghost"/],
+    ['[[layout]]\nname = "l"\nblocks = []\n[[layout]]\nname = "l"\nblocks = []', /\[\[layout\]\] "l"\.name: is used by two layouts/],
+    ['[[layout]]\nname = "l"', /\[\[layout\]\] "l"\.blocks: is missing/],
+    ['[workspace]\nmouse = "yes"', /\[workspace\]\.mouse: must be true or false/],
   ]
   for (const [text, message] of cases) {
     assert.throws(() => parseConfig(text), (err: unknown) => err instanceof ConfigError && message.test(err.message), text)
@@ -57,12 +82,20 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
 })
 
 test('the default config reads', () => {
-  const { blocks } = parseConfig(readFileSync(DEFAULT_CONFIG, 'utf8'))
+  const { blocks, layouts } = parseConfig(readFileSync(DEFAULT_CONFIG, 'utf8'))
   assert.deepEqual(
-    blocks.map(b => [b.name, b.place, b.key]),
+    blocks.map(b => [b.name, b.place, b.key, b.floatCmd !== undefined]),
     [
-      ['git-map', 'right', 'g'],
-      ['bg-log', 'float', 'b'],
+      ['git-map', 'right', 'g', true],
+      ['bg-log', 'right', 'b', false],
+    ],
+  )
+  assert.deepEqual(
+    layouts.map(l => [l.key, l.name, l.blocks]),
+    [
+      ['1', 'focus', []],
+      ['2', 'git', ['git-map']],
+      ['3', 'side', ['git-map', 'bg-log']],
     ],
   )
 })
