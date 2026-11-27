@@ -1,12 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { BgLogWorkspaceSize, BgTask } from '../types'
+import type { BgTask } from '../types'
 import { openPopup, runTui, sessionDir, tmuxHost, workspaceCli } from './host'
 import type { Host } from './host'
-import { clock, displayLines, isOver, labelOf, mark, outputPathIn, stateOf } from './tail'
-import { buildWindow, current, step, TAB_COUNT, terminalColor, WINDOW_ID } from './window'
-import type { WindowInput } from './window'
+import { clock, displayLines, labelOf, mark, outputPathIn, stateOf, terminalColor } from './tail'
 
 const MOD = 'bg-log'
 const PANE = 'bg-log'
@@ -23,11 +21,6 @@ type $T = EngineInterface
 // Module variables start over on a hot reload.
 let ticker: { cancel: () => void } | null = null
 let frame = 0
-// The workspace window: its size, its clock while a command runs, and
-// whether the workspace mod took the last publish.
-let wsSize: BgLogWorkspaceSize = { columns: 60, rows: 8 }
-let wsTicker: { cancel: () => void } | null = null
-let hasWorkspace = false
 
 async function isAutoOn($: $T): Promise<boolean> {
   return (await $.store.get('auto')) !== false
@@ -104,81 +97,6 @@ function stopTicker(): void {
   ticker = null
 }
 
-async function windowInput($: $T): Promise<WindowInput> {
-  const list = await read($, tasks)
-  const sel = await read($, selected)
-  const wanted = new Set(list.slice(-TAB_COUNT).map(t => t.id))
-  if (sel !== null) wanted.add(sel)
-  const tails = new Map(
-    await Promise.all(list.filter(t => wanted.has(t.id)).map(async t => [t.id, await readTail($, t.path)] as const)),
-  )
-  return { tasks: list, selected: sel, tails, now: Date.now(), frame, columns: wsSize.columns, rows: wsSize.rows }
-}
-
-function stopWsTicker(): void {
-  wsTicker?.cancel()
-  wsTicker = null
-}
-
-/**
- * Publishes the window to the workspace mod, if it is there, and keeps a
- * one-second clock on while a command runs, for the spinner and the output.
- */
-async function publishWindow($: $T, depth = 0): Promise<void> {
-  const input = await windowInput($)
-  const win = buildWindow(input)
-  let answer: { size: BgLogWorkspaceSize | null }
-  try {
-    if (win === null) {
-      // No command yet: no window, the space goes to the others.
-      await $.workspace.remove({ id: WINDOW_ID })
-      hasWorkspace = true
-      stopWsTicker()
-      return
-    }
-    answer = await $.workspace.publish(win)
-  } catch {
-    // No workspace mod: the floating pane and /bg-log are the way.
-    hasWorkspace = false
-    stopWsTicker()
-    return
-  }
-  hasWorkspace = true
-  const size = answer.size
-  if (size !== null && (size.columns !== wsSize.columns || size.rows !== wsSize.rows)) {
-    wsSize = size
-    if (depth === 0) return publishWindow($, 1)
-  }
-  const isRunning = input.tasks.slice(-TAB_COUNT).some(t => !isOver(stateOf(t, input.tails.get(t.id) ?? null)))
-  if (!isRunning) stopWsTicker()
-  else if (wsTicker === null) {
-    wsTicker = $.clock.every(1000, () => {
-      frame++
-      void publishWindow($).catch(() => undefined)
-    })
-  }
-}
-
-/** A key pressed in the workspace window. */
-async function onKey($: $T, key: string): Promise<void> {
-  const input = await windowInput($)
-  const task = current(input)
-  if (key === 'n' || key === 'p') {
-    const id = step(input.tasks, task?.id, key === 'n' ? 1 : -1)
-    if (id !== null) await update($, selected, () => id)
-    await publishWindow($)
-    return
-  }
-  if (key === 'o' && task !== undefined) {
-    const host = await tmuxHost($)
-    if (host === null || host.client === '') {
-      $.ui.toast(`The full log is in ${task.path}`)
-      return
-    }
-    openPopup($, host, `${MOD}: ${labelOf(task, 40)}`, 'view.ts', ['--file', task.path], await $.session.cwd())
-  }
-}
-
 function pick(list: readonly BgTask[], id: string | null): BgTask | undefined {
   return list.find(t => t.id === id) ?? list[list.length - 1]
 }
@@ -200,8 +118,6 @@ async function onBackground($: $T, sessionId: string, command: string, descripti
   await update($, tasks, list => [...(list ?? []).filter(t => t.id !== id), task].slice(-MAX_TASKS))
   await update($, selected, () => null)
   await save($)
-  await publishWindow($)
-  if (hasWorkspace) return
   const host = await tmuxHost($)
   if (host === null) return
   // A tmux workspace places the window itself: tell it a command started.
@@ -220,7 +136,6 @@ async function onStop($: $T, taskId: string): Promise<void> {
   if (!list.some(t => t.id === taskId)) return
   await update($, tasks, cur => (cur ?? []).map(t => (t.id === taskId ? { ...t, stoppedAt: Date.now() } : t)))
   await save($)
-  await publishWindow($)
 }
 
 export const register: Register = on => {
@@ -231,14 +146,11 @@ export const register: Register = on => {
       argumentHint: '[auto|close]',
     })
     if (await isPaneUp($)) startTicker($)
-    const result = await next(e)
-    void publishWindow($).catch(() => undefined)
-    return result
+    return next(e)
   })
 
   on('session.end', async ($, e, next) => {
     stopTicker()
-    stopWsTicker()
     try {
       const host = await tmuxHost($)
       if (host !== null) await hideFloating($, host)
@@ -279,25 +191,6 @@ export const register: Register = on => {
     }
     return result
   })
-
-  // The workspace mod tells its windows their size and their keys by writing
-  // its own values; the window answers without holding the write up.
-  on('state.set', { plugin: 'workspace', key: 'sizes' }, async ($, e, next) => {
-    const result = await next(e)
-    const size = e.value?.[WINDOW_ID]
-    if (size !== undefined && (size.columns !== wsSize.columns || size.rows !== wsSize.rows)) {
-      wsSize = size
-      void publishWindow($).catch(() => undefined)
-    }
-    return result
-  }).catch(($, e, next) => next(e))
-
-  on('state.set', { plugin: 'workspace', key: 'press' }, async ($, e, next) => {
-    const result = await next(e)
-    const press = e.value
-    if (press !== null && press !== undefined && press.window === WINDOW_ID) void onKey($, press.key).catch(() => undefined)
-    return result
-  }).catch(($, e, next) => next(e))
 
   on('command.run', { command: COMMAND }, async ($, e) => {
     const word = e.args.trim()

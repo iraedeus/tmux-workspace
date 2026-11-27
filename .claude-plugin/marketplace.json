@@ -15,10 +15,6 @@
       "source": "./bg-log"
     },
     {
-      "name": "workspace",
-      "source": "./workspace"
-    },
-    {
       "name": "tmux-workspace",
       "source": "./tmux-workspace"
     }

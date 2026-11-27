@@ -11,12 +11,6 @@ export type BgTask = {
   stoppedAt?: number
 }
 
-/** A window's body size, as the workspace mod draws it. */
-export type BgLogWorkspaceSize = { columns: number; rows: number }
-
-/** One styled run of text in the workspace window. */
-export type BgLogWorkspaceSpan = { t: string; c?: string; b?: 1; d?: 1; i?: 1 }
-
 declare module 'claude-code' {
   interface PluginState {
     'bg-log': {
@@ -26,11 +20,6 @@ declare module 'claude-code' {
       selected: string | null
       /** Bumped by the pane's clock so it redraws the output. */
       tick: number
-    }
-    /** The workspace mod's: bg-log reads what it writes there. */
-    workspace: {
-      sizes: Record<string, BgLogWorkspaceSize>
-      press: { seq: number; window: string; key: string } | null
     }
   }
 }

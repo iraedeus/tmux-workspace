@@ -123,6 +123,15 @@ export function mark(state: TaskState, frame: number): { t: string; c: string } 
   }
 }
 
+// The marks' colour names (shared with the tmux pane) as the terminal's own,
+// for drawing in Claude Code: a terminal colour follows the terminal's theme.
+const MARK_COLOURS: Record<string, string> = { warning: 'yellow', success: 'green', error: 'red', inactive: 'gray' }
+
+/** A mark's colour name as the terminal's. */
+export function terminalColor(c: string): string {
+  return MARK_COLOURS[c] ?? c
+}
+
 /** The output file Claude Code names in a background Bash call's result text. */
 export function outputPathIn(text: string): string | null {
   const m = /Output is being written to: (\S+?\.output)\b/.exec(text)

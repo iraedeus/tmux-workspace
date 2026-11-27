@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { clock, displayLines, exitCodeOf, fitAnsi, labelOf, outputPathIn, stateOf, widthOf } from '../hooks/tail'
+import { clock, displayLines, exitCodeOf, fitAnsi, labelOf, outputPathIn, stateOf, terminalColor, widthOf } from '../hooks/tail'
 
 const TASK = { id: 'b1', path: '/tmp/b1.output', command: 'pytest -q', startedAt: 0 }
 
@@ -40,4 +40,12 @@ test('finds the output path in the result text', async () => {
     'Command running in background with ID: b9. Output is being written to: /tmp/claude-1000/p/s/tasks/b9.output. You will be notified'
   expect(outputPathIn(text)).toBe('/tmp/claude-1000/p/s/tasks/b9.output')
   expect(outputPathIn('nothing here')).toBeNull()
+})
+
+test('in Claude Code the marks take the terminal\'s colours', async () => {
+  expect(terminalColor('warning')).toBe('yellow')
+  expect(terminalColor('success')).toBe('green')
+  expect(terminalColor('error')).toBe('red')
+  expect(terminalColor('inactive')).toBe('gray')
+  expect(terminalColor('blue')).toBe('blue')
 })
