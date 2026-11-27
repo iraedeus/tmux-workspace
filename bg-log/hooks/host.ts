@@ -21,6 +21,16 @@ export async function tmuxHost($: $T): Promise<Host | null> {
   return { pane, client, node }
 }
 
+/**
+ * The tmux-workspace command when a workspace is bound on Claude Code's tmux
+ * server (its `bind` sets @ws-cli), else null.
+ */
+export async function workspaceCli($: $T): Promise<string | null> {
+  const res = await $.process.run(['sh', '-c', '[ -n "$TMUX" ] && tmux show-options -gqv @ws-cli || true'])
+  const cli = res.stdout.trim()
+  return cli === '' ? null : cli
+}
+
 export function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`
 }

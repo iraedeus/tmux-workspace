@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BgLogWorkspaceSize, BgTask } from '../types'
-import { openPopup, runTui, sessionDir, tmuxHost } from './host'
+import { openPopup, runTui, sessionDir, tmuxHost, workspaceCli } from './host'
 import type { Host } from './host'
 import { clock, displayLines, isOver, labelOf, mark, outputPathIn, stateOf } from './tail'
 import { buildWindow, current, step, TAB_COUNT, terminalColor, WINDOW_ID } from './window'
@@ -203,7 +203,16 @@ async function onBackground($: $T, sessionId: string, command: string, descripti
   await publishWindow($)
   if (hasWorkspace) return
   const host = await tmuxHost($)
-  if (host !== null && (await isAutoOn($))) await showFloating($, host)
+  if (host === null) return
+  // A tmux workspace places the window itself: tell it a command started.
+  const cli = await workspaceCli($)
+  if (cli !== null) {
+    await $.process.run(['sh', cli, 'event', 'task', '--main', host.pane, '--set', `state=${await stateFile($)}`], {
+      timeoutMs: 15000,
+    })
+    return
+  }
+  if (await isAutoOn($)) await showFloating($, host)
 }
 
 async function onStop($: $T, taskId: string): Promise<void> {
