@@ -40,24 +40,61 @@ your tmux config:
 run-shell "~/Projects/claude-mods/tmux-workspace/cli/tmux-workspace bind"
 ```
 
-## Keys
+## Keys and mouse
 
-`prefix W` opens the menu; each item has its key.
+`prefix W` (`Ctrl+B`, then `Shift+W`) opens the menu. It is built each time it
+opens: `●` marks the blocks that are shown, and what it offers for the pane
+depends on the pane it opened on.
 
 | Key | Does |
 |---|---|
 | `g`, `b`, … | show or hide that block (the keys are in the config) |
-| `x` | float the active pane, or dock a floating one where its block belongs |
+| `x` | float the pane, or dock a floating one into its strip |
 | `m` | move a floating pane to the next corner; swap a tiled one with the next pane |
-| `s` | save which blocks are shown and where |
-| `r` | restore what `s` saved |
+| `c` | close the block in the pane |
+| `1`–`9` | switch to a layout: the config's, then the ones you saved |
+| `s` | save the layout under a name |
 
-tmux's own keys work on the panes as usual: `prefix` and an arrow to move between
-them, the mouse to focus, drag a border or move a floating pane, and in tmux 3.8
-`prefix g` for moving and resizing floating panes.
+With the mouse (`[workspace].mouse`, on by default):
+
+- each pane's title carries buttons: `[float]` or `[dock]`, `[≡]` the menu,
+  `[x]` close; Claude Code's pane has the menu alone
+- a double click on a title floats the pane or docks it
+- a right click on a title opens the menu
+- dragging a floating pane's title moves it; dragging any other border resizes
+- a click on a title focuses the pane, as in plain tmux
 
 From Claude Code's prompt: `/ws` opens the menu, `/ws git-map` shows or hides a
-block, `/ws save`, `/ws restore`, `/ws list`.
+block, `/ws layout side` switches layouts, `/ws layouts`, `/ws save`,
+`/ws restore`, `/ws list`.
+
+## Strips and floating views
+
+Blocks with the same `place` share one strip: with git-map and bg-log both on
+`right`, they stack in one column on the right, in the order of the config,
+each taking its `share` of the column. Floating a block takes it out of its
+strip; docking puts it back.
+
+A block may look different while it floats: `float_cmd` runs instead of `cmd`
+then. git-map's floating view is its mini-map, branches and hashes without
+the subjects; docked, it is the full graph again.
+
+## Layouts
+
+A `[[layout]]` names the blocks to show; switching to it shows them at their
+places and hides the others. The menu's `1` to `9` are the config's layouts,
+then the ones saved with `s` (or `tmux-workspace save <name>`), which keep
+where each block was, floating ones included.
+
+```toml
+[[layout]]
+name = "focus"
+blocks = []
+
+[[layout]]
+name = "side"
+blocks = ["git-map", "bg-log"]
+```
 
 ## Config
 
@@ -69,6 +106,7 @@ block, `/ws save`, `/ws restore`, `/ws list`.
 [workspace]
 key = "W"                # prefix W opens the menu
 titles = true            # each pane's title in its top border
+mouse = true             # buttons in the titles, double and right click, dragging floats
 border = "single"        # single | double | heavy | simple
 active = "green"         # terminal colour names: the terminal's own theme
 inactive = "brightblack"
@@ -87,10 +125,12 @@ height = "80%"
 |---|---|---|
 | `name` | how commands and layouts name it | required |
 | `cmd` | the program, run by `sh` in Claude Code's folder | required |
+| `float_cmd` | runs instead of `cmd` while the block floats | `cmd` |
 | `title` | the title in its border | `name` |
-| `key` | its key in the menu; not `x m s r q` | none |
+| `key` | its key in the menu: a letter, not `x m s c` | none |
 | `place` | where it shows | `right` |
-| `size` | a split's width or height: cells or `"35%"` | `"35%"` |
+| `size` | its strip's width (`left`, `right`) or height: cells or `"35%"` | `"35%"` |
+| `share` | its part of a strip it shares; shares are normalised | `"50%"` |
 | `width`, `height` | a floating or modal box, borders included | `"50%"`, `"40%"` |
 | `anchor` | a floating box's corner: `top-right`, `bottom-right`, `bottom-left`, `top-left`, `centre` | `top-right` |
 | `margin_x`, `margin_y` | cells kept clear from the window's edges | `1`, `1` |
@@ -116,12 +156,12 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
 
 ## Undo
 
-- `tmux-workspace unbind` puts back the key and every option `bind` changed
-  (it keeps their old values in `@ws-saved-*`); remove the `run-shell` line if
-  you added one.
+- `tmux-workspace unbind` puts back the key, tmux's own mouse bindings and
+  every option `bind` changed (it keeps them in `@ws-saved-*` and
+  `@ws-before-*`); remove the `run-shell` line if you added one.
 - `/plugin uninstall tmux-workspace`: git-map and bg-log go back to their own
   floating windows.
-- Layouts are in `~/.local/state/tmux-workspace/layouts`, the config in
+- Saved layouts are in `~/.local/state/tmux-workspace/layouts`, the config in
   `~/.config/tmux-workspace`.
 
 ## Develop
