@@ -21,8 +21,8 @@ export const BORDERS = ['single', 'double', 'heavy', 'simple'] as const
 /** Menu borders may be rounded. */
 export const MENU_BORDERS = ['single', 'rounded', 'double', 'heavy', 'simple', 'padded', 'none'] as const
 
-/** Events a block can show on: a background command started, Claude ran git. */
-export const EVENTS = ['task', 'git'] as const
+/** Events a block can show on: a background command started, Claude ran git, a new plan. */
+export const EVENTS = ['task', 'git', 'plan'] as const
 
 /** Letters the menu keeps for itself; its digits are the layouts'. */
 export const MENU_KEYS = ['x', 'm', 's', 'c']

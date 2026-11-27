@@ -1,0 +1,4 @@
+#!/bin/sh
+# The agent's plan as a workspace block: its tasks with their states.
+here=$(dirname "$(readlink -f "$0")")
+exec node --experimental-strip-types --no-warnings "$here/../src/planBlock.ts" "$@"

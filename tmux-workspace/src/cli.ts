@@ -14,6 +14,7 @@ import {
   close,
   hide,
   hideAll,
+  keepVars,
   keysText,
   mainPane,
   markMain,
@@ -49,7 +50,8 @@ const USAGE = `usage: tmux-workspace <command> [options]
   layouts             the layouts by key
   save [name]         remember which blocks are shown and where
   restore [name]      bring back what save remembered
-  event <name>        show the blocks that show on it (task, git)
+  event <name>        show the blocks that show on it (task, git, plan)
+  set                 keep the --set values for the block commands
   menu                open the menu                 (--pane %N, --client, --at pane)
   list                the blocks and where they are
   attach              mark this pane as Claude Code's, bind, and bring back
@@ -247,6 +249,9 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
         ...config.layouts.map(l => `${l.key} ${l.name.padEnd(12)} ${l.blocks.join(', ') || '(no blocks)'}`),
         ...savedLayouts().map(n => `  ${n.padEnd(12)} (saved)`),
       ].join('\n')
+    case 'set':
+      keepVars(ctx, args.vars)
+      return ''
     case 'event': {
       const name = rest[0]
       if (name === undefined) throw new WorkspaceError('event needs a name')

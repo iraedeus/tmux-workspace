@@ -76,7 +76,7 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
     ['[[block]]\nname = "a"\ncmd = "x"\nkey = "g"\n[[block]]\nname = "b"\ncmd = "y"\nkey = "g"', /"b"\.key: is taken/],
     ['[[block]]\nname = "a"\ncmd = "x"\n[[block]]\nname = "a"\ncmd = "y"', /\.name: is used by two blocks/],
     ['[[block]]\nname = "a"\ncmd = "x"\nsize = "150%"', /\.size: must be a number of cells/],
-    ['[[block]]\nname = "a"\ncmd = "x"\nshow = ["commit"]', /\.show: lists events, of task, git/],
+    ['[[block]]\nname = "a"\ncmd = "x"\nshow = ["commit"]', /\.show: lists events, of task, git, plan/],
     ['[workspace]\nborder = "rounded"', /\[workspace\]\.border: must be one of single, double, heavy, simple/],
     ['[workspace]\nkey = "Ww"', /\[workspace\]\.key: must be one key/],
     ['[look]\nkey = "W"', /config\.look: is not a setting/],
@@ -101,6 +101,7 @@ test('the default config reads', () => {
     blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined]),
     [
       ['git-map', 'right', undefined, 'g', true],
+      ['plan', 'right', 'float', 'p', false],
       ['bg-log', 'right', 'float', 'b', false],
     ],
   )
@@ -110,6 +111,7 @@ test('the default config reads', () => {
       ['1', 'focus', []],
       ['2', 'git', ['git-map']],
       ['3', 'side', ['git-map', 'bg-log']],
+      ['4', 'work', ['git-map', 'plan', 'bg-log']],
     ],
   )
 })

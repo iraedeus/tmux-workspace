@@ -10,6 +10,14 @@ declare const setTimeout: (fn: (value?: unknown) => void, ms: number) => unknown
 function engine(on: Hook, pane = '%7', answer = { exitCode: 0, stdout: '', stderr: '' }) {
   const runs: string[][] = []
   const toasts: string[] = []
+  const files: Record<string, string> = {}
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: '/data' } }))
+  on('session.id', () => ({ value: 's1' }))
+  on('classic.PostToolUse', () => ({}))
+  on('fs.write', (_, e) => {
+    files[e.path] = e.text
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'ws' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
@@ -23,7 +31,7 @@ function engine(on: Hook, pane = '%7', answer = { exitCode: 0, stdout: '', stder
     const res = isPaneQuery ? { exitCode: 0, stdout: pane, stderr: '' } : answer
     return { value: { ...res, isStdoutTruncated: false, isStderrTruncated: false } }
   })
-  return { runs, toasts }
+  return { runs, toasts, files }
 }
 
 const cli = (runs: string[][]) => runs.filter(r => r[1]?.endsWith('/cli/tmux-workspace')).map(r => r.slice(2))
@@ -71,4 +79,24 @@ test('outside tmux nothing runs and /ws says why', async ($, on) => {
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
   expect(await $.command.run(ws(''))).toEqual({ text: 'tmux-workspace works when Claude Code runs inside tmux.' })
   expect(cli(runs)).toEqual([])
+})
+
+test("the agent's plan goes to a file the plan block follows; a new plan shows the block", async ($, on) => {
+  const { runs, files } = engine(on)
+  const todos = (status: string) => [
+    { content: 'Write the parser', status, activeForm: 'Writing the parser' },
+    { content: 'Test it', status: 'pending', activeForm: 'Testing it' },
+  ]
+  const call = (status: string) =>
+    $.classic.PostToolUse({ tool_name: 'TodoWrite', tool_input: { todos: todos(status) }, tool_response: {}, tool_use_id: `t-${status}` })
+  await call('pending')
+  const file = '/data/sessions/s1/plan.json'
+  expect(JSON.parse(files[file] ?? '{}').items.map((i: { subject: string }) => i.subject)).toEqual(['Write the parser', 'Test it'])
+  await call('in_progress')
+  expect(JSON.parse(files[file] ?? '{}').items[0].status).toBe('in_progress')
+  // A new plan shows the block; an update only hands the file over, so a closed block stays closed.
+  expect(cli(runs)).toEqual([
+    ['event', 'plan', '--main', '%7', '--set', `plan=${file}`],
+    ['set', '--main', '%7', '--set', `plan=${file}`],
+  ])
 })

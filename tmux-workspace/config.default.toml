@@ -6,7 +6,7 @@
 # In `cmd`:  {blocks} the folder of the bundled blocks,  {cwd} Claude Code's
 # folder,  {main} Claude Code's pane,  {origin} `event` when an event showed
 # the block and `key` when you did,  {name} any value a mod handed over
-# (bg-log hands over {state}).
+# (bg-log hands over {state}, tmux-workspace's own mod {plan}).
 
 [workspace]
 key = "W"              # prefix W opens the menu
@@ -28,6 +28,18 @@ place = "right"        # right | left | top | bottom | float | modal
 size = "35%"           # the strip's width
 width = 48             # the floating box
 height = 12
+
+[[block]]
+name = "plan"
+cmd = "{blocks}/plan --pane {main} --plan {plan}"
+key = "p"
+place = "right"        # by its key and in layouts: between git-map and bg-log
+share = "30%"
+show = ["plan"]        # shows when Claude makes a new plan,
+event_place = "float"  # floating then, at the top right
+anchor = "top-right"
+width = 56
+height = 14
 
 [[block]]
 name = "bg-log"
@@ -57,6 +69,10 @@ blocks = ["git-map"]
 [[layout]]
 name = "side"
 blocks = ["git-map", "bg-log"]
+
+[[layout]]
+name = "work"
+blocks = ["git-map", "plan", "bg-log"]
 
 # Any program is a block. With lazygit installed:
 #
