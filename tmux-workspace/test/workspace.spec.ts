@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { parseArgs } from '../src/cli.ts'
 import { parseConfig } from '../src/config.ts'
-import { borderFormat, expand, floatBox, resizeTo, isSupported, lookOptions, menuArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
+import { bindings, borderFormat, expand, floatBox, keysText, projectKey, resizeHook, resizeTo, isSupported, lookOptions, menuArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(
@@ -89,6 +89,8 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
       '3 mine (saved)',
       ' ',
       's save layout…',
+      '? keys…',
+      ' -Alt+Shift+letter, Alt+1…9, Alt+`',
     ],
   )
   // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
@@ -96,6 +98,7 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
   assert.equal(r[3]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle-float --pane %3"`)
   assert.equal(r[11]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet restore mine"`)
   assert.match(r[13]?.[2] ?? '', /^command-prompt -p "save layout as:" -I default /)
+  assert.match(r[14]?.[2] ?? '', /^display-popup -E .*keys --wait/)
   assert.equal(r[5]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet resize + --pane %3"`)
 })
 
@@ -152,6 +155,7 @@ test('reads the options and the values to hand over', () => {
     pane: '%2',
     vars: { state: '/a=b' },
     quiet: false,
+    wait: false,
     at: 'centre',
   })
   assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)
@@ -163,4 +167,37 @@ test('reads the options and the values to hand over', () => {
 test('the workspace needs a tmux server of 3.8 or newer', () => {
   for (const v of ['3.8', '3.8a', '3.9', '4.0', 'next-3.9']) assert.equal(isSupported(v), true, v)
   for (const v of ['3.7c', '3.7', '3.6a', '2.9', 'master']) assert.equal(isSupported(v), false, v)
+})
+
+test('a project\'s layout is kept under a name made of its path', () => {
+  assert.equal(projectKey('/home/a/my repo'), 'home~a~my_repo')
+  assert.equal(projectKey('/srv/x.y-z'), 'srv~x.y-z')
+})
+
+test('with Alt on, the blocks, the layouts, the menu, floating and focus need no prefix', () => {
+  const keys = bindings(CONFIG, 'ws')
+    .filter(b => b.table === 'root' && b.key.startsWith('M-'))
+    .map(b => [b.key, b.command.join(' ')])
+  assert.deepEqual(
+    keys.map(([k]) => k),
+    ['M-G', 'M-1', 'M-2', 'M-W', 'M-X', 'M-`'],
+  )
+  assert.match(keys[0]?.[1] ?? '', /ws --quiet toggle git-map$/)
+  assert.match(keys[2]?.[1] ?? '', /ws --quiet layout code$/)
+  assert.equal(keys[5]?.[1], 'last-pane')
+  const off = parseConfig('[workspace]\nalt = false\nmouse = false')
+  assert.deepEqual(bindings(off, 'ws').map(b => b.key), ['W'])
+})
+
+test('a hook floats the strips in a narrow window and docks them back', () => {
+  const hook = resizeHook('ws')
+  assert.equal(hook[0], 'window-resized[73]')
+  assert.match(hook[1] ?? '', /^run-shell -b "ws --quiet adapt --pane #\{pane_id\}"$/)
+})
+
+test('the key list names every key the config gives', () => {
+  const text = keysText(CONFIG)
+  for (const line of [/prefix W +the menu/, /g +git-map/, /1 +focus/, /2 +code/, /Alt\+Shift\+G +git-map/, /Alt\+` +Claude Code and the last block/]) {
+    assert.match(text, line)
+  }
 })

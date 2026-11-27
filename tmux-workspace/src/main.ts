@@ -26,6 +26,12 @@ function main(): void {
     if (!quiet) {
       if (out !== '') process.stdout.write(`${out}\n`)
     } else if (!SILENT.has(out)) tell(out, 2000)
+    // keys --wait, in a popup: stay until a key is pressed.
+    if (parseArgs(argv).wait && process.stdin.isTTY) {
+      process.stdout.write('\n  press a key to close')
+      process.stdin.setRawMode(true)
+      process.stdin.once('data', () => process.exit(0))
+    }
   } catch (err) {
     const message = err instanceof WorkspaceError || err instanceof ConfigError ? err.message : String(err)
     if (quiet) tell(message.split('\n')[0] ?? '', 5000)

@@ -15,6 +15,8 @@ export type Pane = {
   block: string
   /** The strip a tiled block sits in (`right`, …), or ''. */
   strip: string
+  /** Floated because the window got narrow. */
+  isNarrowed: boolean
   isMain: boolean
   isFloating: boolean
   isActive: boolean
@@ -33,6 +35,8 @@ const BLOCK = '@ws-block'
 const MAIN = '@ws-main'
 const ANCHOR = '@ws-anchor'
 const STRIP = '@ws-strip'
+/** Marks a block floated because the window got narrow, to dock it back. */
+const NARROWED = '@ws-narrowed'
 const VAR = '@ws-var-'
 
 const FORMAT = [
@@ -40,6 +44,7 @@ const FORMAT = [
   `#{${BLOCK}}`,
   `#{${MAIN}}`,
   `#{${STRIP}}`,
+  `#{${NARROWED}}`,
   '#{pane_floating_flag}',
   '#{pane_active}',
   '#{pane_left}',
@@ -54,11 +59,12 @@ export function panes(t: Tmux, target: string): Pane[] {
     .split('\n')
     .filter(l => l.trim() !== '')
     .map(l => {
-      const [id = '', block = '', main = '', strip = '', floating = '', active = '', left, top, width, height] = l.split('\t')
+      const [id = '', block = '', main = '', strip = '', narrowed = '', floating = '', active = '', left, top, width, height] = l.split('\t')
       return {
         id,
         block,
         strip,
+        isNarrowed: narrowed === '1',
         isMain: main === '1',
         isFloating: floating === '1',
         isActive: active === '1',
@@ -349,13 +355,13 @@ function respawn(ctx: Context, pane: Pane, block: Block, command: string): void 
  * Floats a tiled pane, or docks a floating one where its block belongs: into
  * the strip of its place. A block with a floating view switches to it.
  */
-export function toggleFloat(ctx: Context, id: string): 'floating' | 'docked' {
+export function toggleFloat(ctx: Context, id: string, at?: Anchor): 'floating' | 'docked' {
   const pane = paneById(ctx, id)
   if (pane.isMain) throw new WorkspaceError("Claude Code's pane stays in the layout")
   const s = settingsFor(ctx, pane)
   if (!pane.isFloating) {
     const [winW, winH] = windowSize(ctx)
-    const anchor = isSplit(s.place) ? 'top-right' : s.anchor
+    const anchor = at ?? (isSplit(s.place) ? 'top-right' : s.anchor)
     const box = floatBox(s, winW, winH, anchor)
     ctx.t(['break-pane', '-d', '-W', '-s', pane.id, ...boxArgs(box)])
     ctx.t(['set-option', '-p', '-t', pane.id, ANCHOR, anchor])
@@ -371,6 +377,38 @@ export function toggleFloat(ctx: Context, id: string): 'floating' | 'docked' {
   balanceStrip(ctx, place)
   if (s.floatCmd !== undefined && pane.block !== '') respawn(ctx, pane, s, s.cmd)
   return 'docked'
+}
+
+/** The corners narrow-window floats go to, one block each. */
+const NARROW_CORNERS: Anchor[] = ['top-right', 'bottom-right', 'top-left', 'bottom-left']
+
+/**
+ * Below `narrow` columns the tiled blocks float (a strip would squeeze Claude
+ * Code), one per corner; once the window is wide again they dock back.
+ */
+export function adapt(ctx: Context): string {
+  const narrow = ctx.config.look.narrow
+  const [width] = windowSize(ctx)
+  const all = panes(ctx.t, ctx.main)
+  if (narrow > 0 && width < narrow) {
+    const tiled = all.filter(p => p.block !== '' && !p.isFloating)
+    tiled.forEach((p, i) => {
+      toggleFloat(ctx, p.id, NARROW_CORNERS[i % NARROW_CORNERS.length])
+      ctx.t(['set-option', '-p', '-t', p.id, NARROWED, '1'])
+    })
+    return tiled.length === 0 ? '' : `floated ${tiled.map(p => p.block).join(', ')}`
+  }
+  const narrowed = all.filter(p => p.isFloating && p.isNarrowed)
+  for (const p of narrowed) {
+    toggleFloat(ctx, p.id)
+    ctx.t(['set-option', '-p', '-u', '-t', p.id, NARROWED])
+  }
+  return narrowed.length === 0 ? '' : `docked ${narrowed.map(p => p.block).join(', ')}`
+}
+
+/** The name a project's remembered layout is kept under: its path, flattened. */
+export function projectKey(path: string): string {
+  return path.replace(/^\/+/, '').replaceAll('/', '~').replace(/[^A-Za-z0-9._~-]/g, '_')
 }
 
 /** Hides a block's pane, or closes another pane; never Claude Code's. */
@@ -536,6 +574,8 @@ export function menuArgs(view: MenuView): string[] {
   layouts.forEach((l, i) => items.push(l.label, i < 9 ? String(i + 1) : '', run(l.args)))
   items.push('')
   items.push('save layout…', 's', `command-prompt -p "save layout as:" -I default ${tmuxQuote(`run-shell -b ${tmuxQuote(shell('save %1'))}`)}`)
+  items.push('keys…', '?', `display-popup -E -w 76 -h 26 -T " keys " ${tmuxQuote(`${shellQuote(cli)} keys --wait`)}`)
+  if (config.look.alt) items.push('-Alt+Shift+letter, Alt+1…9, Alt+`', '', '')
   const where = view.at === 'centre' ? ['-x', 'C', '-y', 'C'] : ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}']
   return ['display-menu', '-c', view.client, '-t', pane.id, '-b', config.look.menuBorder, '-T', ' workspace ', ...where, ...items]
 }
@@ -552,6 +592,33 @@ export function borderFormat(mouse: boolean): string {
   const menu = '#[range=control|6][≡]#[norange]'
   const closeButton = ' #[range=control|9][x]#[norange]'
   return `${title}#{?#{mouse},#[align=right]#{?#{@ws-main},,${float}}${menu}#{?#{@ws-main},,${closeButton}},}`
+}
+
+/** The hook that floats or docks the strips when the window's width changes. */
+export function resizeHook(cli: string): [string, string] {
+  return ['window-resized[73]', `run-shell -b ${tmuxQuote(`${shellQuote(cli)} --quiet adapt --pane #{pane_id}`)}`]
+}
+
+/** Every key the config gives, for the menu's `?`. */
+export function keysText(config: Config): string {
+  const { look } = config
+  const row = (key: string, what: string) => `  ${key.padEnd(18)} ${what}`
+  const lines = [`prefix ${look.key}`, row(`prefix ${look.key}`, 'the menu'), '', 'in the menu']
+  for (const b of config.blocks) if (b.key !== undefined) lines.push(row(b.key, b.title))
+  lines.push(row('x', 'float or dock the pane'), row('m', 'move: next corner, or swap'), row('+ -', 'bigger, smaller'), row('c', 'close the block'))
+  for (const l of config.layouts) lines.push(row(l.key, l.name))
+  lines.push(row('s', 'save the layout'), row('?', 'this list'))
+  if (look.alt) {
+    lines.push('', 'without the prefix')
+    for (const b of config.blocks) if (b.key !== undefined) lines.push(row(`Alt+Shift+${b.key.toUpperCase()}`, b.title))
+    for (const l of config.layouts) lines.push(row(`Alt+${l.key}`, l.name))
+    lines.push(row('Alt+Shift+W', 'the menu'), row('Alt+Shift+X', 'float or dock the pane'), row('Alt+`', 'Claude Code and the last block'))
+  }
+  if (look.mouse) {
+    lines.push('', 'mouse', row('title', 'click focuses, double click floats or docks, right click: menu'), row('drag the title', 'moves a floating pane'), row('drag a border', 'resizes'), row('[float] [≡] [x]', 'float or dock, the menu, close'))
+  }
+  lines.push('', 'resizing', row('prefix Ctrl+arrow', 'one cell'), row('prefix Alt+arrow', 'five cells'), row('prefix g, Alt+1…4', 'a floating pane to a quarter, 0 to all'))
+  return lines.join('\n')
 }
 
 /** The global options the look sets, with their values. */
@@ -575,6 +642,19 @@ export function bindings(config: Config, cli: string): { table: string; key: str
   const shell = (args: string) => `${shellQuote(cli)} --quiet ${args}`
   const menuAt = (at: string) => shell(`menu --pane #{pane_id} --client #{client_name}${at === 'pane' ? ' --at pane' : ''}`)
   const out = [{ table: 'prefix', key: config.look.key, command: ['run-shell', '-b', menuAt('centre')] }]
+  if (config.look.alt) {
+    // Alt+Shift: Alt alone is the prompt's word movement (Alt+B, Alt+F).
+    for (const b of config.blocks) {
+      if (b.key !== undefined) out.push({ table: 'root', key: `M-${b.key.toUpperCase()}`, command: ['run-shell', '-b', shell(`toggle ${shellQuote(b.name)}`)] })
+    }
+    for (const l of config.layouts) out.push({ table: 'root', key: `M-${l.key}`, command: ['run-shell', '-b', shell(`layout ${shellQuote(l.name)}`)] })
+    out.push(
+      { table: 'root', key: 'M-W', command: ['run-shell', '-b', menuAt('centre')] },
+      { table: 'root', key: 'M-X', command: ['run-shell', '-b', shell('toggle-float --pane #{pane_id}')] },
+      // Back and forth between Claude Code and the block last used.
+      { table: 'root', key: 'M-`', command: ['last-pane'] },
+    )
+  }
   if (config.look.mouse) {
     const onPane = (args: string) => ['run-shell', '-t', '=', '-b', args]
     // The menu opens in the middle, over Claude Code: over a block that redraws
@@ -638,6 +718,8 @@ export function bind(t: Tmux, config: Config, cli: string, configPath: string): 
     t(['set-option', '-g', `@ws-before-${n}`, before])
     t(['bind-key', '-T', b.table, b.key, ...b.command])
   })
+  const [hook, command] = resizeHook(cli)
+  t(['set-hook', '-g', hook, command])
   t(['set-option', '-g', '@ws-cli', cli])
   t(['set-option', '-g', '@ws-config', configPath])
 }
@@ -663,6 +745,7 @@ export function unbind(t: Tmux): boolean {
     t(['set-option', '-g', '-u', `@ws-bound-${n}`])
     t(['set-option', '-g', '-u', `@ws-before-${n}`])
   }
+  t(['set-hook', '-g', '-u', resizeHook('')[0]])
   for (const name of ['@ws-cli', '@ws-config']) t(['set-option', '-g', '-u', name])
   return true
 }

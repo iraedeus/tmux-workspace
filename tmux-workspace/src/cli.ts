@@ -7,18 +7,21 @@ import { dirname, join } from 'node:path'
 
 import { ConfigError, DEFAULT_CONFIG, loadConfig, ROOT, userConfigPath } from './config.ts'
 import {
+  adapt,
   applyLayout,
   bind,
   clientOf,
   close,
   hide,
   hideAll,
+  keysText,
   mainPane,
   markMain,
   menuArgs,
   move,
   onEvent,
   panes,
+  projectKey,
   resize,
   restore,
   show,
@@ -49,8 +52,11 @@ const USAGE = `usage: tmux-workspace <command> [options]
   event <name>        show the blocks that show on it (task, git)
   menu                open the menu                 (--pane %N, --client, --at pane)
   list                the blocks and where they are
-  attach              mark this pane as Claude Code's and bind
-  detach              hide this window's blocks
+  attach              mark this pane as Claude Code's, bind, and bring back
+                      the project's last layout (or the start layout)
+  detach              remember the project's layout, hide the blocks
+  adapt               float the strips in a narrow window, dock them once wide
+  keys [--wait]       every key the config gives
   bind                set the look and prefix + key → menu
   unbind              put the look and the key back as they were
   init                copy the default config to ~/.config/tmux-workspace
@@ -97,10 +103,12 @@ type Parsed = {
   vars: Record<string, string>
   /** Answer on the tmux status line, not on stdout: for key bindings and the menu. */
   quiet: boolean
+  /** keys: wait for a key before leaving (in a popup). */
+  wait: boolean
 }
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, at: 'centre' }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, at: 'centre' }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -109,6 +117,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
       return v
     }
     if (a === '--quiet') out.quiet = true
+    else if (a === '--wait') out.wait = true
     else if (a === '--main') out.main = value()
     else if (a === '--pane') out.pane = value()
     else if (a === '--client') out.client = value()
@@ -141,6 +150,18 @@ function savedLayouts(): string[] {
   }
 }
 
+/** Where a project's layout is remembered: by its git root, else its folder. */
+function projectFile(t: Tmux, main: string): string {
+  const cwd = t(['display-message', '-p', '-t', main, '#{pane_current_path}']).trim()
+  let root = cwd
+  try {
+    root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || cwd
+  } catch {
+    // Not a repository: the folder is the project.
+  }
+  return join(stateDir(), 'projects', `${projectKey(root)}.json`)
+}
+
 function layoutFile(name: string): string {
   if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new WorkspaceError(`a layout name takes letters, digits, - and _: "${name}"`)
   return join(stateDir(), 'layouts', `${name}.json`)
@@ -159,6 +180,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
     return `copied the default config to ${to}`
   }
   const { config, path } = loadConfig()
+  if (command === 'keys') return keysText(config)
   if (command === 'check') return `${path}: ${config.blocks.length} blocks, ${config.blocks.map(b => b.name).join(', ')}`
   if (command === 'bind') {
     bind(t, config, CLI, path)
@@ -174,13 +196,29 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
     return name
   }
   switch (command) {
-    case 'attach':
+    case 'attach': {
       // bind first: on a server too old it refuses, and nothing is marked.
       bind(t, config, CLI, path)
       markMain(t, ctx.main)
+      const remembered = projectFile(t, ctx.main)
+      if (config.look.remember && existsSync(remembered)) {
+        restore(ctx, JSON.parse(readFileSync(remembered, 'utf8')) as SavedBlock[])
+      } else if (config.look.startLayout !== undefined) {
+        applyLayout(ctx, config.look.startLayout)
+      }
+      adapt(ctx)
       return `${ctx.main} is Claude Code's pane`
-    case 'detach':
+    }
+    case 'detach': {
+      if (config.look.remember) {
+        const file = projectFile(t, ctx.main)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, `${JSON.stringify(snapshot(ctx), null, 2)}\n`)
+      }
       return `hid ${hideAll(ctx).join(', ') || 'nothing'}`
+    }
+    case 'adapt':
+      return adapt(ctx)
     case 'show':
       show(ctx, block(), 'key', args.vars)
       return ''

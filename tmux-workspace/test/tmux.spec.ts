@@ -242,6 +242,33 @@ test('bind sets up the mouse: buttons in the titles, double click, right click, 
   assert.match(t(['list-keys', '-T', 'prefix', 'W']), /menu --pane/)
 })
 
+test('Alt keys and the resize hook come with bind', () => {
+  assert.match(t(['list-keys', '-T', 'root', 'M-A']), /toggle side/)
+  assert.match(t(['list-keys', '-T', 'root', 'M-1']), /layout focus/)
+  assert.match(t(['show-hooks', '-g', 'window-resized']), /adapt/)
+})
+
+test('in a narrow window the strips float, and dock back once it is wide', () => {
+  ws('layout', 'both')
+  t(['resize-window', '-t', 'test', '-x', '90', '-y', '40'])
+  assert.match(ws('adapt'), /floated side, log/)
+  assert.deepEqual(all().filter(p => p.block !== '').map(p => [p.block, p.isFloating]).sort(), [['log', true], ['side', true]])
+  t(['resize-window', '-t', 'test', '-x', '120', '-y', '40'])
+  assert.match(ws('adapt'), /docked side, log/)
+  assert.deepEqual(all().filter(p => p.block !== '').map(p => [p.block, p.isFloating]).sort(), [['log', false], ['side', false]])
+  ws('layout', 'focus')
+})
+
+test('a session leaves its project\'s layout, and the next one there starts with it', () => {
+  ws('layout', 'both')
+  ws('detach')
+  assert.equal(all().filter(p => p.block !== '').length, 0)
+  ws('attach')
+  assert.deepEqual(all().filter(p => p.block !== '').map(p => p.block).sort(), ['log', 'side'])
+  ws('layout', 'focus')
+  ws('detach')
+})
+
 test('unbind puts the look and the key back as they were', () => {
   assert.match(run(['unbind'], t), /back as they were/)
   assert.equal(opt('pane-border-status'), 'off')
@@ -252,5 +279,7 @@ test('unbind puts the look and the key back as they were', () => {
   assert.match(t(['list-keys', '-T', 'root', 'MouseDrag1Border']), /resize-pane -M$/m)
   assert.match(t(['list-keys', '-T', 'root', 'MouseDown1Control7']), /break-pane -W/)
   assert.throws(() => t(['list-keys', '-T', 'root', 'DoubleClick1Border']))
+  assert.throws(() => t(['list-keys', '-T', 'root', 'M-A']))
+  assert.doesNotMatch(t(['show-hooks', '-g', 'window-resized']), /adapt/)
   assert.match(run(['unbind'], t), /nothing was bound/)
 })
