@@ -1,0 +1,188 @@
+// tmux-workspace: blocks around Claude Code in tmux. See README.md.
+
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+import { ConfigError, DEFAULT_CONFIG, loadConfig, ROOT, userConfigPath } from './config.ts'
+import {
+  bind,
+  clientOf,
+  hide,
+  hideAll,
+  mainPane,
+  markMain,
+  menuArgs,
+  move,
+  onEvent,
+  panes,
+  restore,
+  show,
+  snapshot,
+  toggle,
+  toggleFloat,
+  unbind,
+  WorkspaceError,
+} from './workspace.ts'
+import type { Context, SavedBlock, Tmux } from './workspace.ts'
+
+const USAGE = `usage: tmux-workspace <command> [options]
+
+  show <block>        show a block where the config puts it
+  hide <block>        hide it
+  toggle <block>      show or hide it
+  toggle-float        float the pane, or dock a floating one   (--pane %N)
+  move                move a floating pane to the next corner,
+                      or swap a tiled one with the next pane   (--pane %N)
+  save [name]         remember which blocks are shown and where
+  restore [name]      bring back what save remembered
+  event <name>        show the blocks that show on it (task, git)
+  menu                open the menu on the window's client
+  list                the blocks and where they are
+  attach              mark this pane as Claude Code's and bind
+  detach              hide this window's blocks
+  bind                set the look and prefix + key → menu
+  unbind              put the look and the key back as they were
+  init                copy the default config to ~/.config/tmux-workspace
+  check               read the config and say what is wrong with it
+
+options:
+  --main %N           Claude Code's pane (default: the marked one in the window)
+  --pane %N           the pane a command acts on (default: the active one)
+  --set name=value    a value for {name} in block commands (repeatable)`
+
+export const CLI = join(ROOT, 'cli', 'tmux-workspace')
+const BLOCKS = join(ROOT, 'blocks')
+
+function stateDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tmux-workspace')
+}
+
+export function runner(env: NodeJS.ProcessEnv = process.env): Tmux {
+  const socket = env.TMUX_WORKSPACE_SOCKET ? ['-L', env.TMUX_WORKSPACE_SOCKET] : []
+  return (args, input) => {
+    try {
+      return execFileSync('tmux', [...socket, ...args], {
+        encoding: 'utf8',
+        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        ...(input === undefined ? {} : { input }),
+      })
+    } catch (err) {
+      const stderr = (err as { stderr?: string }).stderr?.trim()
+      throw new WorkspaceError(`tmux ${args[0]}: ${stderr || (err as Error).message}`)
+    }
+  }
+}
+
+type Parsed = { command: string; rest: string[]; main?: string; pane?: string; vars: Record<string, string> }
+
+export function parseArgs(argv: readonly string[]): Parsed {
+  const out: Parsed = { command: '', rest: [], vars: {} }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] ?? ''
+    const value = () => {
+      const v = argv[++i]
+      if (v === undefined) throw new WorkspaceError(`${a} needs a value`)
+      return v
+    }
+    if (a === '--main') out.main = value()
+    else if (a === '--pane') out.pane = value()
+    else if (a === '--set') {
+      const pair = value()
+      const at = pair.indexOf('=')
+      if (at <= 0) throw new WorkspaceError(`--set takes name=value, not "${pair}"`)
+      out.vars[pair.slice(0, at)] = pair.slice(at + 1)
+    } else if (a.startsWith('--')) throw new WorkspaceError(`unknown option ${a}`)
+    else if (out.command === '') out.command = a
+    else out.rest.push(a)
+  }
+  return out
+}
+
+function layoutFile(name: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new WorkspaceError(`a layout name takes letters, digits, - and _: "${name}"`)
+  return join(stateDir(), 'layouts', `${name}.json`)
+}
+
+/** Runs one command; answers what to print. */
+export function run(argv: readonly string[], t: Tmux = runner()): string {
+  const args = parseArgs(argv)
+  const { command, rest } = args
+  if (command === '' || command === 'help') return USAGE
+  if (command === 'init') {
+    const to = userConfigPath()
+    if (existsSync(to)) return `${to} is there already: nothing copied`
+    mkdirSync(dirname(to), { recursive: true })
+    copyFileSync(DEFAULT_CONFIG, to)
+    return `copied the default config to ${to}`
+  }
+  const { config, path } = loadConfig()
+  if (command === 'check') return `${path}: ${config.blocks.length} blocks, ${config.blocks.map(b => b.name).join(', ')}`
+  if (command === 'bind') {
+    bind(t, config, CLI, path)
+    return `prefix ${config.look.key} opens the workspace menu`
+  }
+  if (command === 'unbind') return unbind(t) ? 'the look and the key are back as they were' : 'nothing was bound'
+
+  const ctx: Context = { t, config, main: mainPane(t, args.main), blocksDir: BLOCKS }
+  const target = () => args.pane ?? panes(t, ctx.main).find(p => p.isActive)?.id ?? ctx.main
+  const block = () => {
+    const name = rest[0]
+    if (name === undefined) throw new WorkspaceError(`${command} needs a block name`)
+    return name
+  }
+  switch (command) {
+    case 'attach':
+      markMain(t, ctx.main)
+      bind(t, config, CLI, path)
+      return `${ctx.main} is Claude Code's pane`
+    case 'detach':
+      return `hid ${hideAll(ctx).join(', ') || 'nothing'}`
+    case 'show':
+      show(ctx, block(), 'key', args.vars)
+      return ''
+    case 'hide':
+      hide(ctx, block())
+      return ''
+    case 'toggle':
+      return toggle(ctx, block())
+    case 'toggle-float':
+      return toggleFloat(ctx, target())
+    case 'move':
+      return move(ctx, target())
+    case 'event': {
+      const name = rest[0]
+      if (name === undefined) throw new WorkspaceError('event needs a name')
+      return onEvent(ctx, name, args.vars).join(', ')
+    }
+    case 'save': {
+      const file = layoutFile(rest[0] ?? 'default')
+      mkdirSync(dirname(file), { recursive: true })
+      const saved = snapshot(ctx)
+      writeFileSync(file, `${JSON.stringify(saved, null, 2)}\n`)
+      return `saved ${saved.map(s => s.block).join(', ') || 'no blocks'}`
+    }
+    case 'restore': {
+      const file = layoutFile(rest[0] ?? 'default')
+      if (!existsSync(file)) throw new WorkspaceError(`no saved layout "${rest[0] ?? 'default'}": save one first`)
+      const shown = restore(ctx, JSON.parse(readFileSync(file, 'utf8')) as SavedBlock[])
+      return `restored ${shown.join(', ') || 'no blocks'}`
+    }
+    case 'menu': {
+      const client = clientOf(t, ctx.main)
+      t(['display-menu', '-c', client, '-t', ctx.main, ...menuArgs(config, CLI).slice(1)])
+      return ''
+    }
+    case 'list':
+      return config.blocks
+        .map(b => {
+          const p = panes(t, ctx.main).find(x => x.block === b.name)
+          const where = p === undefined ? 'hidden' : `${p.id} ${p.isFloating ? 'floating' : 'tiled'} ${p.width}x${p.height}`
+          return `${b.key ?? ' '} ${b.name.padEnd(12)} ${where}`
+        })
+        .join('\n')
+    default:
+      throw new WorkspaceError(`unknown command "${command}"\n\n${USAGE}`)
+  }
+}
