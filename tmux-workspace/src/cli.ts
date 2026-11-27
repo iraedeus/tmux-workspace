@@ -144,8 +144,9 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
   }
   switch (command) {
     case 'attach':
-      markMain(t, ctx.main)
+      // bind first: on a server too old it refuses, and nothing is marked.
       bind(t, config, CLI, path)
+      markMain(t, ctx.main)
       return `${ctx.main} is Claude Code's pane`
     case 'detach':
       return `hid ${hideAll(ctx).join(', ') || 'nothing'}`

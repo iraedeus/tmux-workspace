@@ -371,12 +371,26 @@ function option(t: Tmux, name: string): string {
   return t(['show-options', '-g', '-v', '-q', name]).replace(/\n$/, '')
 }
 
+/** tmux 3.8 brought what blocks need: titled floating panes, break-pane -W. */
+export function isSupported(version: string): boolean {
+  const m = /(\d+)\.(\d+)/.exec(version)
+  if (m === null) return false
+  const major = Number(m[1])
+  const minor = Number(m[2])
+  return major > 3 || (major === 3 && minor >= 8)
+}
+
 /**
  * Sets the look and binds prefix + key to the menu. What it changes is kept in
  * `@ws-saved-*` and `@ws-key-before`, so `unbind` puts it back; binding again
  * undoes the last binding first.
  */
 export function bind(t: Tmux, config: Config, cli: string, configPath: string): void {
+  // An older server keeps git-map's and bg-log's own windows: nothing is bound.
+  const version = t(['display-message', '-p', '#{version}']).trim()
+  if (!isSupported(version)) {
+    throw new WorkspaceError(`the tmux server is ${version}; the workspace needs 3.8 or newer (restart tmux after upgrading)`)
+  }
   if (option(t, '@ws-cli') !== '') unbind(t)
   for (const [name, value] of lookOptions(config)) {
     t(['set-option', '-g', `${SAVED}${name}`, option(t, name)])

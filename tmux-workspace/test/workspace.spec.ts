@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { parseArgs } from '../src/cli.ts'
 import { parseConfig } from '../src/config.ts'
-import { expand, floatBox, lookOptions, menuArgs, nextAnchor, shellQuote, tmuxQuote } from '../src/workspace.ts'
+import { expand, floatBox, isSupported, lookOptions, menuArgs, nextAnchor, shellQuote, tmuxQuote } from '../src/workspace.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(
@@ -75,4 +75,9 @@ test('reads the options and the values to hand over', () => {
   assert.throws(() => parseArgs(['show', '--bogus']), /unknown option --bogus/)
   assert.equal(parseArgs(['--quiet', 'toggle', 'a']).quiet, true)
   assert.equal(parseArgs(['toggle', 'a']).quiet, false)
+})
+
+test('the workspace needs a tmux server of 3.8 or newer', () => {
+  for (const v of ['3.8', '3.8a', '3.9', '4.0', 'next-3.9']) assert.equal(isSupported(v), true, v)
+  for (const v of ['3.7c', '3.7', '3.6a', '2.9', 'master']) assert.equal(isSupported(v), false, v)
 })
