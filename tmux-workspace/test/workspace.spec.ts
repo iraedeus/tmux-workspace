@@ -46,9 +46,10 @@ test('the menu lists the blocks by key, then float, move, save and restore', () 
   const items = args.slice(9)
   assert.deepEqual(
     [items[0], items[1], items[3], items[4], items[6], items[7], items[8], items[9], items[10]],
-    ['git-map', 'g', 'my notes', '', '', 'float / dock', 'x', `run-shell -b ${tmuxQuote("'/opt/tmux workspace/cli' toggle-float --pane #{pane_id}")}`, 'move'],
+    ['git-map', 'g', 'my notes', '', '', 'float / dock', 'x', `run-shell -b ${tmuxQuote("'/opt/tmux workspace/cli' --quiet toggle-float --pane #{pane_id}")}`, 'move'],
   )
-  assert.equal(items[2], `run-shell -b "'/opt/tmux workspace/cli' toggle git-map"`)
+  // Quiet: tmux would show the output of run-shell in the pane, so the menu's commands answer on the status line.
+  assert.equal(items[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle git-map"`)
 })
 
 test('a tmux string escapes what tmux would expand', () => {
@@ -68,7 +69,10 @@ test('reads the options and the values to hand over', () => {
     main: '%1',
     pane: '%2',
     vars: { state: '/a=b' },
+    quiet: false,
   })
   assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)
   assert.throws(() => parseArgs(['show', '--bogus']), /unknown option --bogus/)
+  assert.equal(parseArgs(['--quiet', 'toggle', 'a']).quiet, true)
+  assert.equal(parseArgs(['toggle', 'a']).quiet, false)
 })

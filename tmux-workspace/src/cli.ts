@@ -50,7 +50,8 @@ const USAGE = `usage: tmux-workspace <command> [options]
 options:
   --main %N           Claude Code's pane (default: the marked one in the window)
   --pane %N           the pane a command acts on (default: the active one)
-  --set name=value    a value for {name} in block commands (repeatable)`
+  --set name=value    a value for {name} in block commands (repeatable)
+  --quiet             answer on the tmux status line (the menu uses it)`
 
 export const CLI = join(ROOT, 'cli', 'tmux-workspace')
 const BLOCKS = join(ROOT, 'blocks')
@@ -75,10 +76,18 @@ export function runner(env: NodeJS.ProcessEnv = process.env): Tmux {
   }
 }
 
-type Parsed = { command: string; rest: string[]; main?: string; pane?: string; vars: Record<string, string> }
+type Parsed = {
+  command: string
+  rest: string[]
+  main?: string
+  pane?: string
+  vars: Record<string, string>
+  /** Answer on the tmux status line, not on stdout: for key bindings and the menu. */
+  quiet: boolean
+}
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {} }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -86,7 +95,8 @@ export function parseArgs(argv: readonly string[]): Parsed {
       if (v === undefined) throw new WorkspaceError(`${a} needs a value`)
       return v
     }
-    if (a === '--main') out.main = value()
+    if (a === '--quiet') out.quiet = true
+    else if (a === '--main') out.main = value()
     else if (a === '--pane') out.pane = value()
     else if (a === '--set') {
       const pair = value()

@@ -1,25 +1,35 @@
-// The tmux-workspace command: runs one command, prints its answer, and on a
-// failure says why, on stderr and, from a key binding, on the tmux client.
+// The tmux-workspace command: runs one command and prints its answer, or with
+// --quiet (the menu's commands, whose output tmux would show in the pane)
+// tells it on the tmux status line; a failure says why the same way.
 
-import { run, runner } from './cli.ts'
+import { parseArgs, run, runner } from './cli.ts'
 import { ConfigError } from './config.ts'
 import { WorkspaceError } from './workspace.ts'
 
-function main(): void {
+/** Answers that need no word: what changed is on screen. */
+const SILENT = new Set(['', 'shown', 'hidden', 'floating', 'docked', 'swapped'])
+
+function tell(text: string, ms: number): void {
   try {
-    const out = run(process.argv.slice(2))
-    if (out !== '') process.stdout.write(`${out}\n`)
+    runner()(['display-message', '-d', String(ms), `tmux-workspace: ${text}`])
+  } catch {
+    // No client to tell.
+  }
+}
+
+function main(): void {
+  const argv = process.argv.slice(2)
+  let quiet = false
+  try {
+    quiet = parseArgs(argv).quiet
+    const out = run(argv)
+    if (!quiet) {
+      if (out !== '') process.stdout.write(`${out}\n`)
+    } else if (!SILENT.has(out)) tell(out, 2000)
   } catch (err) {
     const message = err instanceof WorkspaceError || err instanceof ConfigError ? err.message : String(err)
-    process.stderr.write(`tmux-workspace: ${message}\n`)
-    // From a key binding nobody reads stderr: tell the client instead.
-    if (process.env.TMUX) {
-      try {
-        runner()(['display-message', '-d', '5000', `tmux-workspace: ${message.split('\n')[0] ?? ''}`])
-      } catch {
-        // No client to tell.
-      }
-    }
+    if (quiet) tell(message.split('\n')[0] ?? '', 5000)
+    else process.stderr.write(`tmux-workspace: ${message}\n`)
     process.exitCode = 1
   }
 }

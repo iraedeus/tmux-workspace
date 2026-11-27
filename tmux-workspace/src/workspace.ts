@@ -336,7 +336,8 @@ export function tmuxQuote(s: string): string {
 
 /** `display-menu` and its items: the blocks by key, then float/dock, move, save, restore. */
 export function menuArgs(config: Config, cli: string): string[] {
-  const run = (args: string) => `run-shell -b ${tmuxQuote(`${shellQuote(cli)} ${args}`)}`
+  // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
+  const run = (args: string) => `run-shell -b ${tmuxQuote(`${shellQuote(cli)} --quiet ${args}`)}`
   const items: string[] = []
   for (const b of config.blocks) items.push(b.title, b.key ?? '', run(`toggle ${shellQuote(b.name)}`))
   items.push('')
