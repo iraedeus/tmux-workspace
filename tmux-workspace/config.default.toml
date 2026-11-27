@@ -1,0 +1,45 @@
+# tmux-workspace: the default config.
+#
+# Copy it to ~/.config/tmux-workspace/config.toml (`tmux-workspace init` does)
+# and change it there; `tmux-workspace bind` applies a change.
+#
+# In `cmd`:  {blocks} the folder of the bundled blocks,  {cwd} Claude Code's
+# folder,  {main} Claude Code's pane,  {origin} `event` when an event showed
+# the block and `key` when you did,  {name} any value a mod handed over
+# (bg-log hands over {state}).
+
+[workspace]
+key = "W"              # prefix W opens the menu
+titles = true          # the title of each pane in its top border
+border = "single"      # single | double | heavy | simple (tmux panes have no rounded corners)
+active = "green"       # terminal colour names: the colours come from the terminal's theme
+inactive = "brightblack"
+menu_border = "rounded"
+
+[[block]]
+name = "git-map"
+cmd = "{blocks}/gitmap --cwd {cwd} --pane {main}"
+key = "g"
+place = "right"        # right | left | top | bottom | float | modal
+size = "35%"
+
+[[block]]
+name = "bg-log"
+cmd = "{blocks}/bglog --block --origin {origin} --pane {main} --state {state} --cwd {cwd}"
+key = "b"
+place = "float"
+anchor = "bottom-right"  # top-right | bottom-right | bottom-left | top-left | centre
+width = 60
+height = 12
+margin_y = 5           # rows kept clear above the window's bottom: Claude Code's prompt
+show = ["task"]        # shows when Claude starts a background command
+
+# Any program is a block. With lazygit installed:
+#
+# [[block]]
+# name = "lazygit"
+# cmd = "lazygit"
+# key = "l"
+# place = "modal"      # over everything; Esc or a click outside closes it
+# width = "80%"
+# height = "80%"
