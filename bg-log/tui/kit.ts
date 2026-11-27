@@ -111,9 +111,9 @@ export function placeFloating(opts: {
     '-c',
     opts.cwd,
     '-S',
-    'fg=colour111',
+    'fg=blue',
     '-R',
-    'fg=colour60',
+    'fg=brightblack',
     nodeCommand(opts.script, opts.args),
   ])
   if (id === null || id === '') return null
@@ -160,7 +160,7 @@ export function popup(pane: string, title: string, command: string, cwd: string)
     '-b',
     'rounded',
     '-S',
-    'fg=colour111',
+    'fg=blue',
     '-T',
     ` ${title} `,
     command,
@@ -172,14 +172,16 @@ export function typeInto(pane: string, text: string): void {
   tmux(['send-keys', '-t', pane, '-l', text])
 }
 
+// Terminal colours (30–37, 90–97): the terminal's own theme paints them,
+// as it paints everything else in it. A 256-colour code would be fixed.
 const COLORS: Record<string, string> = {
-  suggestion: '38;5;111',
-  success: '38;5;114',
-  warning: '38;5;179',
-  merged: '38;5;176',
-  claude: '38;5;209',
-  error: '38;5;203',
-  inactive: '38;5;245',
+  suggestion: '34',
+  success: '32',
+  warning: '33',
+  merged: '35',
+  claude: '91',
+  error: '31',
+  inactive: '90',
 }
 
 export function sgr(line: Line): string {

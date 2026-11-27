@@ -73,7 +73,7 @@ export function openPopup($: $T, host: Host, title: string, script: string, args
     '-b',
     'rounded',
     '-S',
-    'fg=colour111',
+    'fg=blue',
     '-T',
     ` ${title} `,
     command,
