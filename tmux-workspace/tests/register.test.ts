@@ -1,0 +1,72 @@
+import { expect, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+
+type Hook = Parameters<TestBody>[1]
+
+// The test environment has timers; the mod's types (no DOM, no Node) do not name them.
+declare const setTimeout: (fn: (value?: unknown) => void, ms: number) => unknown
+
+/** Stands for the engine: inside tmux in pane %7 unless `pane` is ''; records what runs. */
+function engine(on: Hook, pane = '%7', answer = { exitCode: 0, stdout: '', stderr: '' }) {
+  const runs: string[][] = []
+  const toasts: string[] = []
+  on('command.register', () => ({ value: { command: 'ws' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  on('ui.toast', (_, e) => {
+    toasts.push(String(e.text))
+    return { value: undefined }
+  })
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    const isPaneQuery = e.argv[0] === 'sh' && e.argv[1] === '-c'
+    const res = isPaneQuery ? { exitCode: 0, stdout: pane, stderr: '' } : answer
+    return { value: { ...res, isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  return { runs, toasts }
+}
+
+const cli = (runs: string[][]) => runs.filter(r => r[1]?.endsWith('/cli/tmux-workspace')).map(r => r.slice(2))
+
+const ws = (args: string) => ({
+  command: 'ws',
+  args,
+  origin: { kind: 'composer' as const },
+  presentation: { isFullscreen: false, columns: 160 },
+})
+
+test('a session in tmux marks its pane and binds; its end hides the blocks', async ($, on) => {
+  const { runs } = engine(on)
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(cli(runs)).toEqual([['attach', '--main', '%7']])
+  await $.session.end({ reason: 'other', sessionId: 's1', resume: { id: 's1' } })
+  expect(cli(runs)).toEqual([
+    ['attach', '--main', '%7'],
+    ['detach', '--main', '%7'],
+  ])
+})
+
+test('/ws opens the menu, /ws <block> toggles it, save and restore pass through', async ($, on) => {
+  const { runs } = engine(on)
+  await $.command.run(ws(''))
+  await $.command.run(ws('git-map'))
+  await $.command.run(ws('save focus'))
+  expect(cli(runs)).toEqual([
+    ['menu', '--main', '%7'],
+    ['toggle', 'git-map', '--main', '%7'],
+    ['save', 'focus', '--main', '%7'],
+  ])
+})
+
+test('/ws says what went wrong, and that it needs tmux', async ($, on) => {
+  engine(on, '%7', { exitCode: 1, stdout: '', stderr: 'tmux-workspace: no block "lazygit" in the config (blocks: git-map, bg-log)\n' })
+  expect(await $.command.run(ws('lazygit'))).toEqual({ text: 'no block "lazygit" in the config (blocks: git-map, bg-log)' })
+})
+
+test('outside tmux nothing runs and /ws says why', async ($, on) => {
+  const { runs } = engine(on, '')
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  expect(await $.command.run(ws(''))).toEqual({ text: 'tmux-workspace works when Claude Code runs inside tmux.' })
+  expect(cli(runs)).toEqual([])
+})

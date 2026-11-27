@@ -1,0 +1,9 @@
+{
+  "name": "tmux-workspace",
+  "version": "0.1.0",
+  "description": "Blocks around Claude Code in tmux: git-map, bg-log or any program in splits, floating and modal panes, from one config",
+  "author": { "name": "iraedeus", "url": "https://github.com/iraedeus" },
+  "license": "MIT",
+  "keywords": ["tmux", "workspace", "layout", "panes", "mod"],
+  "network": { "hosts": [] }
+}
