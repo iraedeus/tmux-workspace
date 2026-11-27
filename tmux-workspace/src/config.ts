@@ -59,6 +59,14 @@ export type Look = {
   titles: boolean
   /** Buttons in the titles, double click, right click and dragging a floating title. */
   mouse: boolean
+  /** Alt+Shift+block key, Alt+1–9 for the layouts, and a few more without the prefix. */
+  alt: boolean
+  /** Bring back each project's last layout when a session starts there. */
+  remember: boolean
+  /** Below this many columns the strips float; 0 never. */
+  narrow: number
+  /** The layout a session starts with, where no remembered one is. */
+  startLayout?: string
   border: string
   active: string
   inactive: string
@@ -72,7 +80,7 @@ export type Config = { look: Look; blocks: Block[]; layouts: Layout[] }
 
 export class ConfigError extends Error {}
 
-const LOOK_KEYS = ['key', 'titles', 'mouse', 'border', 'active', 'inactive', 'menu_border']
+const LOOK_KEYS = ['key', 'titles', 'mouse', 'alt', 'remember', 'narrow', 'start_layout', 'border', 'active', 'inactive', 'menu_border']
 const BLOCK_KEYS = [
   'name',
   'cmd',
@@ -157,6 +165,9 @@ export function parseConfig(text: string): Config {
     key: str('[workspace].key', ws.key, 'W'),
     titles: flag('[workspace].titles', ws.titles, true),
     mouse: flag('[workspace].mouse', ws.mouse, true),
+    alt: flag('[workspace].alt', ws.alt, true),
+    remember: flag('[workspace].remember', ws.remember, true),
+    narrow: count('[workspace].narrow', ws.narrow, 110),
     border: oneOf('[workspace].border', ws.border, BORDERS, 'single'),
     active: str('[workspace].active', ws.active, 'green'),
     inactive: str('[workspace].inactive', ws.inactive, 'brightblack'),
@@ -225,6 +236,11 @@ export function parseConfig(text: string): Config {
     })
     layouts.push({ name, key: String(i + 1), blocks: names })
   })
+  if (ws.start_layout !== undefined) {
+    const start = str('[workspace].start_layout', ws.start_layout)
+    if (!layouts.some(l => l.name === start)) fail('[workspace].start_layout', `names no layout "${start}"`)
+    look.startLayout = start
+  }
   return { look, blocks, layouts }
 }
 

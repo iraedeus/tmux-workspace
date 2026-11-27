@@ -10,6 +10,9 @@ test('fills what a block leaves out', () => {
     key: 'W',
     titles: true,
     mouse: true,
+    alt: true,
+    remember: true,
+    narrow: 110,
     border: 'single',
     active: 'green',
     inactive: 'brightblack',
@@ -52,6 +55,12 @@ test('layouts name the blocks they show, in order, and get the keys 1 to 9', () 
   ])
 })
 
+test('a start layout must be one of the config\'s', () => {
+  const { look } = parseConfig('[workspace]\nstart_layout = "focus"\nnarrow = 0\n[[layout]]\nname = "focus"\nblocks = []')
+  assert.equal(look.startLayout, 'focus')
+  assert.equal(look.narrow, 0)
+})
+
 test('reads sizes in cells or percent', () => {
   const { blocks } = parseConfig('[[block]]\nname = "a"\ncmd = "x"\nplace = "float"\nwidth = 48\nheight = "30%"')
   assert.deepEqual(blocks[0]?.width, { value: 48, isPercent: false })
@@ -76,6 +85,9 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
     ['[[layout]]\nname = "l"\nblocks = []\n[[layout]]\nname = "l"\nblocks = []', /\[\[layout\]\] "l"\.name: is used by two layouts/],
     ['[[layout]]\nname = "l"', /\[\[layout\]\] "l"\.blocks: is missing/],
     ['[workspace]\nmouse = "yes"', /\[workspace\]\.mouse: must be true or false/],
+    ['[workspace]\nalt = 1', /\[workspace\]\.alt: must be true or false/],
+    ['[workspace]\nnarrow = -5', /\[workspace\]\.narrow: must be a whole number/],
+    ['[workspace]\nstart_layout = "nowhere"', /\[workspace\]\.start_layout: names no layout "nowhere"/],
     ['[[block]]\nname = "a"\ncmd = "x"\nevent_place = "popup"', /\.event_place: must be one of right, left/],
   ]
   for (const [text, message] of cases) {
