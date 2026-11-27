@@ -44,7 +44,12 @@ run-shell "~/Projects/claude-mods/tmux-workspace/cli/tmux-workspace bind"
 
 `prefix W` (`Ctrl+B`, then `Shift+W`) opens the menu. It is built each time it
 opens: `●` marks the blocks that are shown, and what it offers for the pane
-depends on the pane it opened on.
+depends on the pane it opened on. An item's key chooses it; so do `↑` `↓`
+and `Enter`, or a click; `Esc` or `q` closes the menu.
+
+The menu is a tmux popup, not a tmux menu: tmux 3.8 erases a menu once the
+pane under it clears its screen or scrolls, as Claude Code's does while it
+writes, and the menu stays open but unseen.
 
 | Key | Does |
 |---|---|
