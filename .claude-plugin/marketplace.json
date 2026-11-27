@@ -1,0 +1,22 @@
+{
+  "name": "claude-mods",
+  "description": "iraedeus's mods for Claude Code, most of them drawn by tmux over the session",
+  "owner": {
+    "name": "iraedeus",
+    "url": "https://github.com/iraedeus"
+  },
+  "plugins": [
+    {
+      "name": "git-map",
+      "source": "./git-map"
+    },
+    {
+      "name": "bg-log",
+      "source": "./bg-log"
+    },
+    {
+      "name": "workspace",
+      "source": "./workspace"
+    }
+  ]
+}

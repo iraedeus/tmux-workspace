@@ -1,0 +1,10 @@
+{
+  "name": "workspace",
+  "version": "0.1.0",
+  "description": "One pane beside the transcript that tiles the windows other mods publish, nvim-style, with a status row above the prompt",
+  "author": { "name": "iraedeus", "url": "https://github.com/iraedeus" },
+  "license": "MIT",
+  "keywords": ["workspace", "windows", "pane", "layout", "mod"],
+  "types": "./types/index.d.ts",
+  "network": { "hosts": [] }
+}

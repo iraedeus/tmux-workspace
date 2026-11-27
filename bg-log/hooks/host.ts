@@ -1,0 +1,99 @@
+// Where the mod's TUI runs: the tmux pane and client Claude Code is in, node,
+// and the plugin's data folder the TUI reads the mod's state from.
+
+import type { EngineInterface } from 'claude-code'
+
+type $T = EngineInterface
+
+export type Host = { pane: string; client: string; node: string }
+
+/** Claude Code's tmux pane, its first client and node, or null outside tmux. */
+export async function tmuxHost($: $T): Promise<Host | null> {
+  const script = [
+    'printf "%s\\n%s\\n" "$TMUX" "$TMUX_PANE"',
+    'command -v node || echo',
+    '[ -n "$TMUX_PANE" ] && tmux list-clients -F "#{client_name}" ' +
+      '-t "$(tmux display-message -p -t "$TMUX_PANE" "#{session_id}")" | head -n 1',
+  ].join('; ')
+  const env = await $.process.run(['sh', '-c', script])
+  const [socket = '', pane = '', node = '', client = ''] = env.stdout.split('\n').map(l => l.trim())
+  if (socket === '' || pane === '' || node === '') return null
+  return { pane, client, node }
+}
+
+export function shellQuote(s: string): string {
+  return `'${s.replaceAll("'", `'\\''`)}'`
+}
+
+/** The argv that runs one of the mod's TUI scripts with node. */
+export function tuiArgv($: $T, host: { node: string }, script: string, args: string[]): string[] {
+  return [
+    host.node,
+    '--experimental-strip-types',
+    '--no-warnings',
+    '--import',
+    `${$.plugin.root}/tui/loader.mjs`,
+    `${$.plugin.root}/tui/${script}`,
+    ...args,
+  ]
+}
+
+/** Runs a TUI script and waits for it (the floating pane's --spawn and --kill). */
+export async function runTui($: $T, host: { node: string }, script: string, args: string[]) {
+  await $.process.run(tuiArgv($, host, script, args), { timeoutMs: 15000 })
+}
+
+/** Opens a TUI script in a tmux popup centred over Claude Code; returns at once. */
+export function openPopup($: $T, host: Host, title: string, script: string, args: string[], cwd: string) {
+  const command = tuiArgv($, host, script, args).map(shellQuote).join(' ')
+  const argv = [
+    'tmux',
+    'display-popup',
+    '-E',
+    '-c',
+    host.client,
+    '-t',
+    host.pane,
+    '-d',
+    cwd,
+    '-w',
+    '80%',
+    '-h',
+    '80%',
+    '-b',
+    'rounded',
+    '-S',
+    'fg=colour111',
+    '-T',
+    ` ${title} `,
+    command,
+  ]
+  // display-popup waits for the popup to close; let it run on its own.
+  void (async () => {
+    try {
+      for await (const chunk of $.process.spawn({ argv })) void chunk
+    } catch {
+      // tmux refused: nothing was drawn.
+    }
+  })()
+}
+
+let data: Promise<string> | null = null
+
+/** This plugin's data folder, kept across updates (CLAUDE_PLUGIN_DATA). */
+export function dataDir($: $T): Promise<string> {
+  data ??= $.process.hookEnv().then(env => {
+    const dir = env.CLAUDE_PLUGIN_DATA
+    if (dir === undefined || dir === '') throw new Error('no plugin data folder')
+    return dir
+  })
+  data.catch(() => {
+    data = null
+  })
+  return data
+}
+
+/** The folder this session's files live in, under the data folder. */
+export async function sessionDir($: $T): Promise<string> {
+  return `${await dataDir($)}/sessions/${await $.session.id()}`
+}
