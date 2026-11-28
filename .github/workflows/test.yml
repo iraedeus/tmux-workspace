@@ -18,11 +18,12 @@ jobs:
         with:
           node-version: '22'
 
-      # The build needs these, and the cached binary links against them.
+      # The build needs these, and the cached binary links against them; zsh is
+      # for the test of the agents' shell functions (setup.spec), which runs zsh and bash.
       - name: tmux's libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libevent-dev libncurses-dev bison pkg-config build-essential
+          sudo apt-get install -y libevent-dev libncurses-dev bison pkg-config build-essential zsh
 
       # Floating and modal panes need tmux 3.8, newer than the runner's own.
       - name: Restore tmux ${{ env.TMUX_VERSION }}
