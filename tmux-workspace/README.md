@@ -23,7 +23,7 @@ btop or `watch pytest` are one `[[block]]` each.
 
 - tmux 3.8 or newer: floating and modal panes, `break-pane -W`, titles in borders
 - Node.js 22.6 or newer on `PATH`
-- Claude Code run inside tmux, for the mod; the command works without it
+- Claude Code run inside tmux, for the mod; other agents through `run`
 
 ## Install
 
@@ -40,6 +40,21 @@ your tmux config:
 ```
 run-shell "~/Projects/claude-mods/tmux-workspace/cli/tmux-workspace bind"
 ```
+
+## Other agents
+
+Any agent's CLI gets the workspace by running through `run`, in tmux or
+outside it (then in a new tmux session):
+
+```sh
+tmux-workspace run -- codex
+tmux-workspace run --agent gemini -- npx @google/gemini-cli
+```
+
+It attaches the pane, sends `git.change` when the repository changes and
+detaches when the agent ends. What goes on inside the agent (its plan, its
+background commands) needs an adapter that follows it; Claude Code's is this
+plugin's mod. How to write one: [docs/adapters.md](docs/adapters.md).
 
 ## Keys and mouse
 
@@ -212,9 +227,10 @@ it closes 8 seconds after the last command ends while it still floats. Dock it
 with `x` to keep it. Opened before the session's first command, it picks the
 commands up once they start.
 
-In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{origin}` `event` or
-`key`, `{blocks}` the folder of the bundled blocks, and any value a mod hands
-over (bg-log hands over `{state}`). Values are quoted for the shell.
+In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{agent}` which agent
+it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{blocks}` the
+folder of the bundled blocks, and any value a mod hands over (bg-log hands
+over `{state}`). Values are quoted for the shell.
 
 Colours are terminal colour names (`green`, `brightblack`, `colour111`), so the
 borders take the terminal's theme. tmux panes have no rounded corners; menus do.
@@ -224,11 +240,13 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
 - `cli/tmux-workspace` does everything in tmux. It marks the agent's pane
   (`@ws-main`) and each block's pane (`@ws-block`), and `bind` sets
   `@ws-cli` on the server.
-- The Claude Code mod runs `attach` when a session starts in tmux (mark the
-  pane, bind), `detach` when it ends (hide its blocks), and answers `/ws`.
+- An adapter tells the workspace about the agent: `attach`, events, `detach`
+  ([docs/adapters.md](docs/adapters.md)). The Claude Code one is this
+  plugin's mod, in `adapters/claude-code`; it also answers `/ws`. `run` is
+  the one for any other CLI.
 - bg-log and git-map look for `@ws-cli`. When it is set, bg-log reports a
-  background command as the `task.start` event and git-map reports git as `git.change`,
-  and neither opens its own floating window.
+  background command as the `task.start` event and git-map reports git as
+  `git.change`, and neither opens its own floating window.
 
 ## Undo
 

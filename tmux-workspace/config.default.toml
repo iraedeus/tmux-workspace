@@ -4,9 +4,10 @@
 # and change it there; `tmux-workspace bind` applies a change.
 #
 # In `cmd`:  {blocks} the folder of the bundled blocks,  {cwd} the agent's
-# folder,  {main} the agent's pane,  {origin} `event` when an event showed
-# the block and `key` when you did,  {name} any value a mod handed over
-# (bg-log hands over {state}, tmux-workspace's own mod {plan}).
+# folder,  {main} the agent's pane,  {agent} which agent (claude-code, codex),
+# {origin} `event` when an event showed the block and `key` when you did,
+# {name} any value a mod handed over (bg-log hands over {state},
+# tmux-workspace's own mod {plan}).
 
 [workspace]
 key = "W"              # prefix W opens the menu

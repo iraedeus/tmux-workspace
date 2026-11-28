@@ -1,0 +1,81 @@
+# Adapters
+
+The workspace knows tmux and one pane in it, the agent's: it places the
+blocks around that pane. What runs in the pane, and when something happens
+there, an adapter tells it. An adapter is whatever follows the agent: a mod
+inside the agent's CLI, a hook script the CLI runs, or a wrapper around it.
+It needs nothing from the workspace but its command, so it may be written in
+any language.
+
+| Adapter | Where | How it follows the agent |
+|---|---|---|
+| Claude Code | [`adapters/claude-code`](../adapters/claude-code), this plugin's mod | Claude Code's session and tool events |
+| any CLI | `tmux-workspace run -- <command>` | the agent's process and its repository |
+
+## What an adapter does
+
+1. **Attach** when the agent starts in a tmux pane:
+
+   ```sh
+   tmux-workspace attach --main "$TMUX_PANE" --agent codex
+   ```
+
+   This marks the pane (`@ws-main`), binds the keys, and brings back the
+   project's last layout, or the config's `start_layout`. `--agent` names the
+   agent: lowercase letters, digits and `-`. Blocks get it as `{agent}`.
+
+2. **Send events** as things happen, and hand over the files the blocks read:
+
+   ```sh
+   tmux-workspace event plan.new --main "$TMUX_PANE" --set plan=/path/plan.json
+   tmux-workspace set --main "$TMUX_PANE" --set plan=/path/plan.json
+   ```
+
+   The known events, the names any other may take, and the files they come
+   with are in the README's [Events](../README.md#events) and in
+   [formats.md](formats.md). An agent that cannot tell an event need not:
+   the block shows when its key is pressed.
+
+3. **Detach** when the agent ends:
+
+   ```sh
+   tmux-workspace detach --main "$TMUX_PANE"
+   ```
+
+   This remembers the project's layout and hides the blocks.
+
+Every command takes `--main`: the pane the agent is in. Each one answers at
+once, so an adapter can run it from inside the agent's own hooks. A command
+that fails exits non-zero with the reason on stderr; an adapter should go on
+without the workspace rather than stop the agent.
+
+## Any CLI: `run`
+
+```sh
+tmux-workspace run -- codex
+tmux-workspace run --agent gemini -- npx @google/gemini-cli
+```
+
+`run` is the adapter for a CLI with no hooks of its own. In a tmux pane it
+runs the command there, attaches the pane with `--agent` (by default the
+command's name), sends `git.change` whenever the repository's HEAD, index or
+refs change, whoever changed them, and detaches when the command ends. It
+exits with the command's code. Outside tmux, it first starts a tmux session
+to do this in. `--no-git` leaves the repository unwatched.
+
+Ctrl+C and the other keys go to the agent; `run` stays until the agent ends.
+What `run` cannot see is what goes on inside the agent: its plan, its
+background commands. For those, an adapter has to follow the agent itself;
+`run` and such an adapter may work together, `run` for the pane and the
+repository, the agent's hooks for the rest.
+
+## Writing one
+
+- Find the agent's pane: `$TMUX_PANE` in the agent's environment. Outside
+  tmux there is no workspace: do nothing.
+- Attach once at the start, detach once at the end. An agent with no end
+  event can be wrapped by `run`, which detaches for it.
+- Write files in a folder of the adapter's own, one per session, and hand
+  each over once with `--set` before the event that needs it.
+- Keep to the event names of the README where they fit; name the rest after
+  the agent or the plugin, as `codex.turn.end`.
