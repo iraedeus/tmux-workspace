@@ -65,3 +65,85 @@ export function parseDeps(text: string): Deps {
   }
   return { ids: [...new Set(ids)], layers: [...new Set(layers)] }
 }
+
+/** A stage as the general plan gives it. Its status is absent when no line gives one. */
+export type PlannedStage = { id: string; name?: string; title: string; line: number; status?: StatusField; deps: string[] }
+
+export type GeneralPlan = { title?: string; stages: PlannedStage[] }
+
+const STAGE_HEADING = /^(#{2,4})\s+Этап\s+(\d+)\.?\s*(?:`([^`]+)`)?\s*(?:[—–-]\s*)?(.*)$/
+const STATUS_LINE = /^\s*(?:[-*]\s+)?\*\*Статус\s*[:.]?\*\*\s*[:.]?\s*(.*)$/
+const DEPS_LINE = /^\s*(?:[-*]\s+)?\*\*(?:Зависит(?:\s+от)?|Зависимости)\s*[:.]?\*\*\s*[:.]?\s*(.*)$/
+const ARROWS_LINE = /Зависимост[а-яё]*\s*:\s*`?([^`]*→[^`]*)`?/
+
+/** Text of a heading as shown: without backquotes. */
+function plain(s: string): string {
+  return s.replace(/`/g, '').trim()
+}
+
+function stageNumber(n: string): string {
+  return n.padStart(2, '0')
+}
+
+/**
+ * Stages from one line of arrows, as plans before the format wrote them:
+ * `01 → 02 → {03, 04} → 05`. Each stage depends on every stage of the group
+ * before it.
+ */
+function arrowDeps(lines: readonly string[]): Map<string, string[]> {
+  const deps = new Map<string, string[]>()
+  const line = lines.map(l => ARROWS_LINE.exec(l)).find(m => m !== null)
+  if (line === undefined) return deps
+  const groups = (line[1] ?? '').split('→').map(g => [...g.matchAll(/\d+/g)].map(m => stageNumber(m[0])))
+  groups.forEach((group, i) => {
+    for (const id of group) deps.set(id, i === 0 ? [] : (groups[i - 1] ?? []))
+  })
+  return deps
+}
+
+/**
+ * The stages of a general plan: headings `### Этап NN. `NN-имя` — название`
+ * with the `**Статус:**` and `**Зависит:**` lines under them. A stage whose
+ * dependencies no line gives takes them from a line of arrows, or else
+ * depends on the stage before it.
+ */
+export function parseGeneralPlan(text: string): GeneralPlan {
+  const lines = text.split('\n')
+  const title = lines.find(l => /^#\s/.test(l))
+  const arrows = arrowDeps(lines)
+  const stages: PlannedStage[] = []
+  let level = 0
+  let deps: string[] | undefined
+  const close = () => {
+    const stage = stages.at(-1)
+    if (level === 0 || stage === undefined) return
+    const before = stages.at(-2)
+    stage.deps = deps ?? arrows.get(stage.id) ?? (before === undefined ? [] : [before.id])
+  }
+  lines.forEach((l, i) => {
+    const heading = STAGE_HEADING.exec(l)
+    if (heading !== null) {
+      close()
+      level = (heading[1] ?? '').length
+      deps = undefined
+      const name = heading[3]
+      stages.push({ id: stageNumber(heading[2] ?? ''), ...(name === undefined ? {} : { name }), title: plain(heading[4] ?? ''), line: i + 1, deps: [] })
+      return
+    }
+    const other = /^(#+)\s/.exec(l)
+    if (other !== null && (other[1] ?? '').length <= level) {
+      close()
+      level = 0
+      deps = undefined
+      return
+    }
+    const stage = stages.at(-1)
+    if (level === 0 || stage === undefined) return
+    const status = STATUS_LINE.exec(l)
+    if (status !== null && stage.status === undefined) stage.status = parseStatus(status[1] ?? '')
+    const d = DEPS_LINE.exec(l)
+    if (d !== null && deps === undefined) deps = parseDeps(d[1] ?? '').ids
+  })
+  close()
+  return { ...(title === undefined ? {} : { title: plain(title.replace(/^#\s+/, '')) }), stages }
+}
