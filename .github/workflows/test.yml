@@ -7,6 +7,8 @@ on:
 
 env:
   TMUX_VERSION: '3.8'
+  # The Claude Code the adapter is checked with (its testedWith).
+  CLAUDE_CODE_VERSION: '2.1.332'
 
 jobs:
   tmux-workspace:
@@ -52,3 +54,13 @@ jobs:
         env:
           TERM: xterm-256color
         run: npm test
+
+      # Claude Code's adapter is this plugin's mod: its tests run on Claude
+      # Code's own engine, which needs no account.
+      - name: Claude Code ${{ env.CLAUDE_CODE_VERSION }}
+        run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+
+      - name: The plugin's manifest and its mod's tests
+        run: |
+          claude plugin validate .
+          claude plugin test tmux-workspace
