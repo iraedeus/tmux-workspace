@@ -2,7 +2,7 @@
 // draws them, and on a choice writes its number to `dir`/chosen and leaves;
 // the menu command runs it once the popup has closed.
 //
-//   node menuUi.ts <dir>
+//   node ui.ts <dir>
 //
 // Run by itself, not through the CLI: it loads the menu's view alone, so the
 // popup comes up sooner.
@@ -10,8 +10,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { menuInput, menuSize, renderMenu } from './menuView.ts'
-import type { MenuItem, MenuState } from './menuView.ts'
+import { menuInput, menuSize, renderMenu } from './view.ts'
+import type { MenuItem, MenuState } from './view.ts'
 
 export function runMenu(dir: string): void {
   const items = JSON.parse(readFileSync(join(dir, 'items.json'), 'utf8')) as MenuItem[]

@@ -16,36 +16,13 @@ import { loadConfig } from './load.ts'
 import { addPlugin, registryPath, removePlugin } from './registry.ts'
 import { spawn, spawnDone } from './spawn.ts'
 import { withLock } from './lock.ts'
-import {
-  adapt,
-  applyLayout,
-  bind,
-  clientOf,
-  close,
-  hide,
-  hideAll,
-  isMarkedMain,
-  keepVars,
-  keysText,
-  mainPane,
-  markMain,
-  menuItems,
-  menuPopupArgs,
-  move,
-  onEvent,
-  panes,
-  projectKey,
-  resize,
-  restore,
-  show,
-  snapshot,
-  toggle,
-  toggleFloat,
-  unmarkMain,
-  unbind,
-  expand,
-} from './workspace.ts'
-import type { Context, SavedBlock } from './workspace.ts'
+import { menuItems, menuPopupArgs } from './menu/items.ts'
+import { applyLayout, projectKey, restore, snapshot } from './workspace/layout.ts'
+import type { SavedBlock } from './workspace/layout.ts'
+import { bind, keysText, unbind } from './workspace/look.ts'
+import { clientOf, expand, isMarkedMain, keepVars, mainPane, markMain, panes, unmarkMain } from './workspace/panes.ts'
+import type { Context } from './workspace/panes.ts'
+import { adapt, close, hide, hideAll, move, onEvent, resize, show, toggle, toggleFloat } from './workspace/place.ts'
 import { runner } from './tmux.ts'
 import type { Tmux } from './tmux.ts'
 
@@ -540,7 +517,7 @@ export function run(argv: readonly string[], t: Tmux = runner(), adapters?: read
       const dir = mkdtempSync(join(tmpdir(), 'tmux-workspace-menu-'))
       try {
         writeFileSync(join(dir, 'items.json'), JSON.stringify(items))
-        const ui = [process.execPath, '--experimental-strip-types', '--no-warnings', join(ROOT, 'src', 'menuUi.ts'), dir]
+        const ui = [process.execPath, '--experimental-strip-types', '--no-warnings', join(ROOT, 'src', 'menu', 'ui.ts'), dir]
         t(menuPopupArgs(view, items, ui.map(shellQuote).join(' ')))
         const chosen = existsSync(join(dir, 'chosen')) ? items[Number(readFileSync(join(dir, 'chosen'), 'utf8'))] : undefined
         // Run once the popup is gone: a command opening its own popup needs the client free.

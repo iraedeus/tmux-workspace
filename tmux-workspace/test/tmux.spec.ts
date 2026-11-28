@@ -14,8 +14,8 @@ import { detachAfter } from '../adapters/lib/detachAfter.ts'
 import { run } from '../src/cli.ts'
 import { CLI, ROOT } from '../src/kit.ts'
 import { runner } from '../src/tmux.ts'
-import { panes } from '../src/workspace.ts'
-import type { Pane } from '../src/workspace.ts'
+import { panes } from '../src/workspace/panes.ts'
+import type { Pane } from '../src/workspace/panes.ts'
 
 const SOCKET = `ws-test-${process.pid}`
 const dir = mkdtempSync(join(tmpdir(), 'tmux-workspace-'))

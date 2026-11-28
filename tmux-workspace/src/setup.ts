@@ -12,7 +12,7 @@ import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
 import { CLI, onPath, shellQuote, stateDir } from './kit.ts'
 import type { Adapter } from './kit.ts'
 import type { Tmux } from './tmux.ts'
-import { unbind } from './workspace.ts'
+import { unbind } from './workspace/look.ts'
 
 export const SETUP_VERSION = 1
 
