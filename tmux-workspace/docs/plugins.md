@@ -39,10 +39,35 @@ plugin out rather than guess at it.
 
 ## Where plugins come from
 
-The plugins in `plugins/` next to the `tmux-workspace` command come with it:
-`plan` and `agents-map`.
+From three places, in this order; a plugin of a name an earlier place had
+takes its place, so a copy of your own replaces a bundled one:
+
+1. **Bundled**: the folders of tmux-workspace's `plugins/`, `plan` and
+   `agents-map`.
+2. **The registry**, which `plugin add` keeps
+   (`~/.local/state/tmux-workspace/plugins.json`, or under `$XDG_STATE_HOME`):
+
+   ```sh
+   tmux-workspace plugin add ~/Projects/claude-mods/git-map   # its workspace.toml is read first
+   tmux-workspace plugin remove git-map
+   tmux-workspace plugin list                                 # each plugin, where it came from, what was left out
+   ```
+
+   Added again from another folder, a plugin replaces the one there; from the
+   same folder, nothing changes. So a harness's mod may add its plugin each
+   time a session starts, from wherever its harness keeps it now (a new
+   version in Claude Code's cache, say). On a tmux server the workspace is
+   bound on, a change binds it again: the new block's key works at once.
+3. **Your config**, by folder:
+
+   ```toml
+   [[plugin]]
+   path = "~/src/my-block"      # ~ is home; a relative path is from the config's folder
+   ```
+
 A config with `defaults = false` in `[workspace]` stands alone: neither the
-default config nor these go under it.
+default config nor the bundled plugins go under it; the registry's and its
+own still do.
 
 ## How your config changes a plugin's block
 

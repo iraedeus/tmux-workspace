@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 
 import { ConfigError, isEventName, ROOT, userConfigPath } from './config.ts'
 import { loadConfig } from './load.ts'
+import { addPlugin, registryPath, removePlugin } from './registry.ts'
 import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
 import { installCodex, removeCodex } from '../adapters/codex/install.ts'
 import { withLock } from './lock.ts'
@@ -68,6 +69,11 @@ const USAGE = `usage: tmux-workspace <command> [options]
                       around it: attach, git.change from the repository,
                       detach when it ends; outside tmux, in a new session
                       (--agent NAME, default the command's; --no-git)
+  plugin add <folder>  add the plugin in that folder (its workspace.toml):
+                      its blocks join the config; again from a new folder,
+                      it replaces the old one
+  plugin remove <name>
+  plugin list         the plugins, where each came from, what was left out
   adapter install|remove codex|antigravity
                       add an adapter's hooks to its agent's hooks.json, or
                       take them out (Codex: $CODEX_HOME, default ~/.codex;
@@ -223,12 +229,55 @@ function adapterCommand(rest: readonly string[]): string {
   throw new WorkspaceError(`adapter takes install or remove, not "${verb ?? ''}"`)
 }
 
+/** Binds again on a server the workspace is bound on, so a plugin's keys come and go; else nothing. */
+function rebind(t: Tmux): void {
+  let cli = ''
+  try {
+    cli = t(['show-options', '-g', '-v', '-q', '@ws-cli']).trim()
+  } catch {
+    return
+  }
+  if (cli === '') return
+  const { config, path } = loadConfig()
+  bind(t, config, CLI, path)
+}
+
+/** `plugin add <folder>`, `plugin remove <name>`, `plugin list`. */
+function pluginCommand(rest: readonly string[], t: Tmux): string {
+  const [verb, arg] = rest
+  const blocks = (n: number, names: string[]) => `${n === 1 ? 'block' : 'blocks'} ${names.join(', ')}`
+  if (verb === 'add') {
+    if (arg === undefined) throw new WorkspaceError('plugin add needs the plugin\'s folder')
+    const { plugin, was, isSame } = addPlugin(registryPath(), arg)
+    const v = plugin.version === undefined ? '' : ` ${plugin.version}`
+    if (isSame) return `plugin "${plugin.name}"${v} is added already`
+    rebind(t)
+    const names = plugin.blocks.map(b => String(b.name))
+    if (was !== undefined) return `replaced plugin "${plugin.name}" ${was} with${v || ' the one in ' + plugin.root}: ${blocks(names.length, names)}`
+    return `added plugin "${plugin.name}"${v}: ${blocks(names.length, names)}`
+  }
+  if (verb === 'remove') {
+    if (arg === undefined) throw new WorkspaceError('plugin remove needs the plugin\'s name')
+    if (!removePlugin(registryPath(), arg)) return `no plugin "${arg}" in the registry`
+    rebind(t)
+    return `removed plugin "${arg}"`
+  }
+  if (verb === 'list') {
+    const { plugins, warnings } = loadConfig()
+    const rows = plugins.map(f => `${f.plugin.name.padEnd(14)} ${(f.plugin.version ?? '').padEnd(10)} ${f.source.padEnd(9)} ${f.plugin.root}`)
+    const out = rows.length === 0 ? ['no plugins'] : rows
+    return (warnings.length === 0 ? out : [...out, 'left out:', ...warnings.map(w => `  ${w}`)]).join('\n')
+  }
+  throw new WorkspaceError(`plugin takes add, remove or list, not "${verb ?? ''}"`)
+}
+
 /** Runs one command; answers what to print. */
 export function run(argv: readonly string[], t: Tmux = runner()): string {
   const args = parseArgs(argv)
   const { command, rest } = args
   if (command === '' || command === 'help') return USAGE
   if (command === 'adapter') return adapterCommand(rest)
+  if (command === 'plugin') return pluginCommand(rest, t)
   if (command === 'init') {
     const to = userConfigPath()
     if (existsSync(to)) return `${to} is there already: nothing written`
