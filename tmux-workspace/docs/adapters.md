@@ -10,6 +10,7 @@ any language.
 | Adapter | Where | How it follows the agent |
 |---|---|---|
 | Claude Code | [`adapters/claude-code`](../adapters/claude-code), this plugin's mod | Claude Code's session and tool events |
+| Codex | [`adapters/codex`](../adapters/codex), hooks in Codex's `hooks.json` | Codex's hooks: session, tool calls, turns |
 | any CLI | `tmux-workspace run -- <command>` | the agent's process and its repository |
 
 ## What an adapter does
@@ -23,6 +24,8 @@ any language.
    This marks the pane (`@ws-main`), binds the keys, and brings back the
    project's last layout, or the config's `start_layout`. `--agent` names the
    agent: lowercase letters, digits and `-`. Blocks get it as `{agent}`.
+   On a pane attached already it binds and names the agent again, and
+   leaves the layout as it is.
 
 2. **Send events** as things happen, and hand over the files the blocks read:
 
@@ -42,7 +45,9 @@ any language.
    tmux-workspace detach --main "$TMUX_PANE"
    ```
 
-   This remembers the project's layout and hides the blocks.
+   This remembers the project's layout, hides the blocks and takes the mark
+   off the pane. On a pane not attached it does nothing, so a second
+   detach does not remember a layout with nothing shown.
 
 Every command takes `--main`: the pane the agent is in. Each one answers at
 once, so an adapter can run it from inside the agent's own hooks. A command
@@ -68,6 +73,38 @@ What `run` cannot see is what goes on inside the agent: its plan, its
 background commands. For those, an adapter has to follow the agent itself;
 `run` and such an adapter may work together, `run` for the pane and the
 repository, the agent's hooks for the rest.
+
+## Codex
+
+```sh
+tmux-workspace adapter install codex   # then, in Codex: /hooks, and trust them
+tmux-workspace adapter remove codex
+```
+
+`install` adds four hooks to Codex's own `hooks.json` (`$CODEX_HOME`, by
+default `~/.codex`), next to whatever hooks are there, and `remove` takes
+those four out again. Codex runs no hook it has not been told to trust, so
+after installing, and after the hook's path changes, open `/hooks` in Codex
+and trust them.
+
+| Codex hook | The workspace |
+|---|---|
+| `SessionStart` (`startup`, `resume`) | `attach --agent codex` |
+| `PostToolUse` `Bash` running git | `git.change` |
+| `PostToolUse` `update_plan` | the plan file, then `plan.new` for a new plan, `set` for an update |
+| `Stop` | `turn.end` |
+| `SessionEnd` | `detach` |
+
+All but `SessionEnd` run in the background, so the agent never waits on
+them. The hook finds Codex's pane by `$TMUX_PANE`, or, when Codex does not
+pass it on, as the pane whose process it descends from (on Linux, from
+`/proc`). Codex in code mode calls its tools from code; the hooks fire for
+those calls too. Codex writes no background command's output to a file, so
+bg-log has nothing to show for it yet.
+
+`run` and the hooks can go together, `run -- codex` for the repository's
+git.change whoever runs git, the hooks for the rest. Both attach and both
+detach, and each counts once (see below).
 
 ## Writing one
 
