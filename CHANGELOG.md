@@ -3,7 +3,7 @@
 tmux-workspace's versions. The example plugins, in
 [claude-mods](https://github.com/iraedeus/claude-mods), keep their own.
 
-## 0.6.0-alpha — 2026-11-28
+## 0.6.0-alpha — 2026-11-29
 
 The alpha: tmux-workspace alone, in English, checked on Claude Code, Codex
 and agy. What may still change before 1.0, and what will not: the README's
