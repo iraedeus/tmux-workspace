@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Canvas } from '../src/agents/draw.ts'
-import { DOCKED_KEYS, FLOAT_KEYS, defaultCursor, docked, floating, moveCursor, moveStage, moveTask, picked, picker } from '../src/agents/panel.ts'
+import { DOCKED_KEYS, FLOAT_KEYS, defaultCursor, docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker } from '../src/agents/panel.ts'
 import type { Status, Subtask } from '../src/agents/plans.ts'
 import type { Stage, Work } from '../src/agents/works.ts'
 
@@ -67,10 +67,20 @@ test('the docked panel: the work, its stages, the subtasks of the current stage,
     '✓ 02 contracts                       ec41c11',
     '├─────────────────────┐',
   ])
-  assert.deepEqual(lines.slice(15, 20), ['○ 08 docs', '─'.repeat(44), `ЭТАП 06 · WRAPPERS${' '.repeat(11)}4 из 10 приняты`, `┄ слой 1 ${'┄'.repeat(35)}`, '✓ P0 подготовка'])
-  assert.equal(lines[27], '● S04 интеграционные тесты')
+  assert.deepEqual(lines.slice(15, 25), [
+    '○ 08 docs',
+    '─'.repeat(44),
+    `ЭТАП 06 · WRAPPERS${' '.repeat(11)}4 из 10 приняты`,
+    `┄ слой 1 ${'┄'.repeat(35)}`,
+    '✓ P0  подготовка',
+    '✓ S01 ScriptedInitializer            2b2a9b0',
+    '✓ S02 MultiStartInitializer          1d722f2',
+    '✓ S03 экспорт MultiStart             1f625b3',
+    '● S04 интеграционные тесты',
+    `┄ слой 2 ${'┄'.repeat(35)}`,
+  ])
   assert.deepEqual(lines.slice(-3), ['─'.repeat(44), 'S04 интеграционные тесты · в работе', DOCKED_KEYS])
-  assert.match(docked(view, 44, 40).lines(true)[27] ?? '', /;7m●/)
+  assert.match(docked(view, 44, 40).lines(true)[23] ?? '', /;1;4m●/)
 })
 
 test('a short panel drops the │ rows, then scrolls both graphs to keep the cursor and its stage in view', () => {
@@ -82,13 +92,17 @@ test('a short panel drops the │ rows, then scrolls both graphs to keep the cur
   assert.ok(!lines.includes('│'))
 })
 
-test('the cursor goes down the stages, then down the subtasks of the stage it stood on; it stops at the ends', () => {
+test('the cursor moves within its graph and stops at the ends; → goes into the subtasks of any stage, ← back to the stages', () => {
   assert.deepEqual(defaultCursor(initializers), { stage: '06', task: 'S04' })
   assert.deepEqual(moveCursor(initializers, { stage: '06', task: 'S04' }, 1), { stage: '06', task: 'S05' })
-  assert.deepEqual(moveCursor(initializers, { stage: '06', task: 'P0' }, -1), { stage: '08' })
+  assert.deepEqual(moveCursor(initializers, { stage: '06', task: 'P0' }, -1), { stage: '06', task: 'P0' })
   assert.deepEqual(moveCursor(initializers, { stage: '05' }, 3), { stage: '08' })
   assert.deepEqual(moveCursor(initializers, { stage: '01' }, -1), { stage: '01' })
   assert.deepEqual(moveCursor(initializers, { stage: '06', task: 'S09' }, 5), { stage: '06', task: 'S09' })
+  assert.deepEqual(leaveTasks(initializers, { stage: '06', task: 'S04' }), { stage: '06' })
+  assert.deepEqual(moveCursor(initializers, { stage: '06' }, -1), { stage: '05' })
+  assert.deepEqual(enterTasks(initializers, { stage: '06' }), { stage: '06', task: 'S04' })
+  assert.deepEqual(enterTasks(initializers, { stage: '05' }), { stage: '05' })
 })
 
 test('on a stage the panel shows that stage\'s subtasks and tells the stage', () => {
@@ -114,21 +128,20 @@ test('the floating window: both graphs across, the stage and the subtask on the 
     `.agents › initializers${' '.repeat(100 - 22 - 'этапы: 5 из 8 приняты'.length)}этапы: 5 из 8 приняты`,
     '✓ 01 ─▶ ✓ 02 ─┬─▶ ✓ 03 ─┬─▶ ✓ 05 ─▶ ● 06 ─▶ ○ 07 ─▶ ○ 08',
     '              └─▶ ✓ 04 ─┘',
-    '',
+    `ЭТАП 06 · WRAPPERS${' '.repeat(100 - 18 - 15)}4 из 10 приняты`,
   ])
-  assert.equal(lines[4], `ЭТАП 06 · WRAPPERS${' '.repeat(100 - 18 - 15)}4 из 10 приняты`)
-  assert.equal(lines[6], '✓ P0 ─▶ ✓ S01 ─▶ ✓ S02 ─▶ ✓ S03 ─▶ ● S04 ─▶ ○ S05 ─▶ ○ S06 ─┬─▶ ○ S07 ─┬─▶ ○ S09')
+  assert.equal(lines[5], '✓ P0 ─▶ ✓ S01 ─▶ ✓ S02 ─▶ ✓ S03 ─▶ ● S04 ─▶ ○ S05 ─▶ ○ S06 ─┬─▶ ○ S07 ─┬─▶ ○ S09')
   assert.deepEqual(lines.slice(-2), ['S04 интеграционные тесты · в работе', FLOAT_KEYS])
   const colored = c.lines(true)
-  assert.match(colored[1] ?? '', /;7m●\x1b\[[0-9;]*7m \x1b\[[0-9;]*7m06/)
-  assert.match(colored[6] ?? '', /;7m●\x1b\[[0-9;]*7m \x1b\[[0-9;]*7mS04/)
+  assert.match(colored[1] ?? '', /;1;4m●\x1b\[[0-9;]*;1;4m \x1b\[[0-9;]*;1;4m06/)
+  assert.match(colored[5] ?? '', /;1;4m●\x1b\[[0-9;]*;1;4m \x1b\[[0-9;]*;1;4mS04/)
 })
 
 test('a window narrower than the graph scrolls it across to keep the cursor in view', () => {
   const lines = plain(floating({ ...view, cursor: { stage: '06', task: 'S09' } }, 40, 14))
 
-  assert.ok(lines[6]?.includes('○ S09'), lines[6])
-  assert.ok(!lines[6]?.includes('P0'), lines[6])
+  assert.ok(lines[5]?.startsWith('✓ S03') || lines[5]?.startsWith('● S04') || lines[5]?.startsWith('○ S05'), lines[5])
+  assert.ok(lines[5]?.includes('○ S09'), lines[5])
 })
 
 test('in the window ←→ walk the subtasks of the stage, ↑↓ the stages, each to its current subtask', () => {

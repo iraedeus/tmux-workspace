@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Canvas, drawHorizontal, drawVertical } from '../src/agents/draw.ts'
+import { Canvas, drawHorizontal, drawList, drawVertical } from '../src/agents/draw.ts'
 import { graph } from '../src/agents/graph.ts'
 import type { Item } from '../src/agents/graph.ts'
 import type { Status } from '../src/agents/plans.ts'
@@ -46,11 +46,14 @@ test('the canvas: text cut at its edge, a style per cell, colours only when aske
   const c = new Canvas(8, 2)
   c.put(0, 0, '✓', 'ok')
   c.put(2, 0, 'a long text', 'dim')
-  c.mark(1, 0, 3)
+  c.put(0, 1, 'abc')
+  c.mark(1, 0, 8)
 
-  assert.deepEqual(c.lines(false), ['✓ a long', '        '])
+  assert.deepEqual(c.lines(false), ['✓ a long', 'abc     '])
   assert.match(c.lines(true)[0] ?? '', /\x1b\[0;32m✓/)
-  assert.match(c.lines(true)[1] ?? '', /\x1b\[0;7m {3}/)
+  // Marked: bold and underlined, its trailing blanks not; no background in any theme.
+  assert.match(c.lines(true)[1] ?? '', /\x1b\[0;1;4mabc\x1b\[0m {5}/)
+  assert.doesNotMatch(c.lines(true).join(''), /;7m/)
 })
 
 test('vertically: a level a row, side by side when parallel, forks and joins drawn, the commit of a lone node at the right', () => {
@@ -129,4 +132,26 @@ test('horizontally with layers: their names above their first columns', () => {
     `${' '.repeat(60)}└─▶ ○ S08 ─┘`,
   ])
   assert.deepEqual(at.get('S05'), { x: 44, y: 1, w: 5 })
+})
+
+test('as a list: a node a row with the width for its title, parallel ones bracketed, layers ruled, commits at the right', () => {
+  const { canvas, at } = drawList(wrappers, 44, { meta: commit })
+
+  assert.deepEqual(plain(canvas), [
+    `┄ слой 1 ${'┄'.repeat(35)}`,
+    '✓ P0  подготовка',
+    '✓ S01 ScriptedInitializer            2b2a9b0',
+    '✓ S02 MultiStartInitializer          1d722f2',
+    '✓ S03 экспорт MultiStart             1f625b3',
+    '● S04 интеграционные тесты',
+    `┄ слой 2 ${'┄'.repeat(35)}`,
+    '○ S05 RefiningInitializer',
+    '○ S06 экспорт Refining',
+    '┌ ○ S07 интеграция',
+    '└ ○ S08 композиция',
+    `┄ слой 3 ${'┄'.repeat(35)}`,
+    '○ S09 мутанты, сверка с #65',
+  ])
+  assert.deepEqual(at.get('S08'), { x: 2, y: 10, w: 42 })
+  assert.deepEqual(at.get('S01'), { x: 0, y: 2, w: 36 })
 })

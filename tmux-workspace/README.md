@@ -135,10 +135,13 @@ of one stage, layer by layer. ✓ done, ● in progress, ◌ ready (all it depen
 on is done), ○ waiting, ✗ cancelled; a stage or subtask that is done shows its
 commit. An edge is drawn only where no other path already gives it.
 
-`a` shows it in a strip on the left. ↑↓ walk the stages and then the subtasks
-of the stage you stopped on; `enter` opens the plan at that line in `$EDITOR`
-in a popup, `s` the spec of the subtask's layer, `f` floats the block (both
-graphs across) or docks it, `w` picks another work, `q` closes it.
+`a` shows it in a strip on the left, the subtasks a row each, parallel ones
+bracketed. ↑↓ walk the graph the cursor is in; → goes into the subtasks of
+the stage on the cursor, ← back to the stages. `enter` opens the plan at that
+line in `$EDITOR` in a popup, `s` the spec of the subtask's layer, `f` floats
+the block (both graphs across, ←→ the subtasks, ↑↓ the stages) or docks it,
+`w` picks another work, `q` closes it. The cursor is bold and underlined, with
+no background, so it reads in any theme.
 
 It shows the work you pinned with `w`, else the one the agent last opened a
 plan of (the Claude Code adapter hands it over as `work`, see

@@ -58,11 +58,17 @@ export class Canvas {
     }
   }
 
-  /** Marks cells `x0` to `x1` of row `y` as selected: shown in reverse. */
+  /**
+   * Marks the text in cells `x0` to `x1` of row `y` as selected: bold and
+   * underlined, no background, so it reads in any theme. Trailing blanks stay
+   * unmarked.
+   */
   mark(y: number, x0: number, x1: number): void {
     const row = this.rows[y]
     if (row === undefined) return
-    for (let x = Math.max(0, x0); x < Math.min(this.width, x1); x++) {
+    let end = Math.min(this.width, x1)
+    while (end > x0 && row[end - 1]?.ch === ' ') end--
+    for (let x = Math.max(0, x0); x < end; x++) {
       const cell = row[x]
       if (cell !== undefined) cell.sel = true
     }
@@ -86,7 +92,7 @@ export class Canvas {
       let out = ''
       let last = ''
       for (const c of row) {
-        const sgr = `${SGR[c.style]}${c.sel ? ';7' : ''}`
+        const sgr = `${SGR[c.style]}${c.sel ? ';1;4' : ''}`
         if (sgr !== last) out += `\x1b[${sgr}m`
         last = sgr
         out += c.ch
@@ -295,6 +301,44 @@ export function drawHorizontal(g: Graph): Drawing {
       canvas.put(bus, top + r, boxChar(d), 'line')
       if (d.right) canvas.put(bus + 1, top + r, '─▶', 'line')
     }
+  })
+  return { canvas, at }
+}
+
+/**
+ * The graph a node a row, for titles that need the width: levels in order,
+ * parallel nodes bracketed `┌ ├ └`, a rule `┄ слой N` opening each layer, the
+ * commit of a node at the right. An edge that skips levels is told after the
+ * title; the others follow from the order.
+ */
+export function drawList(g: Graph, width: number, opts: Pick<VerticalOptions, 'meta'> = {}): Drawing {
+  const canvas = new Canvas(width)
+  const at = new Map<string, Place>()
+  const hasLayers = g.nodes.some(n => n.layer !== undefined)
+  const levelOf = new Map(g.nodes.map(n => [n.id, n.level]))
+  const idWidth = Math.max(0, ...g.nodes.map(n => n.id.length))
+  g.levels.forEach((level, li) => {
+    const layer = level[0]?.layer
+    if (hasLayers && layer !== undefined && g.levels[li - 1]?.[0]?.layer !== layer) {
+      const y = canvas.addRow()
+      canvas.put(0, y, '┄'.repeat(width), 'faint')
+      canvas.put(1, y, ` ${layerName(layer)} `, 'dim')
+    }
+    level.forEach((n, i) => {
+      const y = canvas.addRow()
+      const bracket = level.length === 1 ? '' : i === 0 ? '┌ ' : i === level.length - 1 ? '└ ' : '├ '
+      const x = bracket.length
+      const meta = opts.meta?.(n)
+      const far = n.parents.filter(p => (levelOf.get(p) ?? 0) < n.level - 1)
+      const head = `${GLYPH[n.state]} ${n.id.padEnd(idWidth)} `
+      const room = width - x - head.length - (meta === undefined ? 0 : meta.length + 2)
+      if (bracket !== '') canvas.put(0, y, bracket, 'line')
+      canvas.put(x, y, GLYPH[n.state], GLYPH_STYLE[n.state])
+      canvas.put(x + 2, y, n.id, n.state === 'done' ? 'dim' : 'bold')
+      canvas.put(x + head.length, y, cut(`${n.title}${far.length === 0 ? '' : ` ← ${far.join(', ')}`}`, room), TITLE_STYLE[n.state])
+      if (meta !== undefined) canvas.put(width - meta.length, y, meta, 'faint')
+      at.set(n.id, { x, y, w: width - x - (meta === undefined ? 0 : meta.length + 1) })
+    })
   })
   return { canvas, at }
 }

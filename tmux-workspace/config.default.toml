@@ -65,8 +65,8 @@ key = "a"
 place = "left"         # a strip of its own: the stages and the subtasks of one stage
 size = 46              # columns
 anchor = "centre"      # floating: in the middle
-width = "90%"
-height = 16
+width = 72
+height = 12
 # The plans the stage-pipeline skills keep in .agents: f in the block floats
 # or docks it, w picks the work.
 

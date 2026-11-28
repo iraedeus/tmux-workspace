@@ -4,7 +4,8 @@
 //
 //   agentsBlock.ts --cwd <a folder of the repository> [--pane <agent pane>] [--float] [--json]
 //
-// Docked, ↑↓ (k j) walk the stages and the subtasks; floating (`--float`, both
+// Docked, ↑↓ (k j) walk the graph the cursor is in, → (l, Tab) goes into the
+// subtasks of the stage and ← (h) back to the stages; floating (`--float`, both
 // graphs across), ←→ (h l) walk the subtasks and ↑↓ the stages. enter opens
 // the plan at the node in $EDITOR in a tmux popup, s the spec of the
 // subtask's layer, f floats or docks the block, w lists the works to pin one,
@@ -15,7 +16,7 @@ import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 
 import { chooseWork } from './agents/current.ts'
-import { docked, floating, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './agents/panel.ts'
+import { docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './agents/panel.ts'
 import type { Cursor } from './agents/panel.ts'
 import { loadWorks } from './agents/works.ts'
 import type { Work } from './agents/works.ts'
@@ -262,6 +263,8 @@ function onKey(key: string): void {
     else if (RIGHT.includes(key)) cursor = moveTask(work, cursor, 1)
   } else if (work !== undefined && UP.includes(key)) cursor = moveCursor(work, cursor, -1)
   else if (work !== undefined && DOWN.includes(key)) cursor = moveCursor(work, cursor, 1)
+  else if (work !== undefined && (RIGHT.includes(key) || key === '\t')) cursor = enterTasks(work, cursor)
+  else if (work !== undefined && LEFT.includes(key)) cursor = leaveTasks(work, cursor)
   if (key === 'w') picking = Math.max(0, works.findIndex(w => w.dir === work?.dir))
   else if (key === '\r') openPlan()
   else if (key === 's') openSpec()

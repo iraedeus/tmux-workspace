@@ -4,7 +4,7 @@
 // the block hands it the works and the cursor, and writes the lines.
 
 import { currentNode, currentStage } from './current.ts'
-import { Canvas, cut, drawHorizontal, drawVertical } from './draw.ts'
+import { Canvas, cut, drawHorizontal, drawList, drawVertical } from './draw.ts'
 import type { Drawing, Style } from './draw.ts'
 import { graph } from './graph.ts'
 import type { Graph, Item, Node } from './graph.ts'
@@ -65,19 +65,34 @@ export function shownStage(work: Work, cursor: Cursor | undefined): Stage | unde
 }
 
 /**
- * The cursor `delta` nodes on in the docked panel: down the stages, then
- * down the subtasks of the stage it last stood on.
+ * The cursor `delta` nodes on in the docked panel, within the graph it is in:
+ * on a stage, the stages (the subtasks below follow it); on a subtask, the
+ * subtasks of its stage.
  */
 export function moveCursor(work: Work, cursor: Cursor | undefined, delta: number): Cursor | undefined {
   const at = cursor ?? defaultCursor(work)
+  if (at?.task === undefined) {
+    const order = drawn(stageGraph(work))
+    const i = order.findIndex(n => n.id === at?.stage)
+    const id = order[Math.max(0, Math.min(order.length - 1, (i < 0 ? 0 : i) + delta))]?.id
+    return id === undefined ? at : { stage: id }
+  }
+  return moveTask(work, at, delta)
+}
+
+/** From a stage into its subtasks, at its current one; a stage with none keeps the cursor. */
+export function enterTasks(work: Work, cursor: Cursor | undefined): Cursor | undefined {
+  const at = cursor ?? defaultCursor(work)
   const stage = shownStage(work, at)
-  if (stage === undefined) return at
-  const order: Cursor[] = [
-    ...(isSmall(work) ? [] : drawn(stageGraph(work)).map(n => ({ stage: n.id }))),
-    ...drawn(taskGraph(stage)).map(n => ({ stage: stage.id, task: n.id })),
-  ]
-  const i = order.findIndex(c => c.stage === at?.stage && c.task === at?.task)
-  return order[Math.max(0, Math.min(order.length - 1, (i < 0 ? 0 : i) + delta))] ?? at
+  if (stage === undefined || at?.task !== undefined) return at
+  const task = currentNode(drawn(taskGraph(stage)))
+  return task === undefined ? at : { stage: stage.id, task: task.id }
+}
+
+/** From a subtask back to its stage; a work of one plan has no stages to go back to. */
+export function leaveTasks(work: Work, cursor: Cursor | undefined): Cursor | undefined {
+  const at = cursor ?? defaultCursor(work)
+  return at === undefined || isSmall(work) ? at : { stage: at.stage }
 }
 
 const WORD: Record<Node['state'], string> = { done: 'принято', in_progress: 'в работе', ready: 'можно начинать', waiting: 'ждёт', cancelled: 'отменено' }
@@ -121,7 +136,7 @@ function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | und
   c.blit(part, 0, at)
 }
 
-export const DOCKED_KEYS = '↑↓  enter план  s спека  f окно  w работа'
+export const DOCKED_KEYS = '↑↓ ←→  enter план  s спека  f окно  w работа'
 
 function header(c: Canvas, view: View): void {
   row(c, 0, `.agents › ${view.work?.name ?? ''}`, 'accent', view.pinned ? 'закреплена' : '')
@@ -155,11 +170,8 @@ export function docked(view: View, width: number, height: number): Canvas {
   const fixed = small ? 6 : 8
   const room = Math.max(0, height - fixed)
   let sd = small ? undefined : drawVertical(sg, width, { meta })
-  let td = drawVertical(tg, width, { meta })
-  if ((sd?.canvas.height ?? 0) + td.canvas.height > room) {
-    sd = small ? undefined : drawVertical(sg, width, { meta, compact: true })
-    td = drawVertical(tg, width, { meta, compact: true })
-  }
+  const td = drawList(tg, width, { meta })
+  if ((sd?.canvas.height ?? 0) + td.canvas.height > room && !small) sd = drawVertical(sg, width, { meta, compact: true })
   const sh = sd?.canvas.height ?? 0
   const fits = sh + td.canvas.height <= room
   const stageRows = fits ? sh : Math.min(sh, Math.max(3, Math.floor(room * 0.4)))
@@ -216,14 +228,16 @@ function across(c: Canvas, d: Drawing, y: number, n: number, focus: string | und
     if (m !== undefined) d.canvas.mark(m.y, m.x, m.x + m.w)
   }
   const f = focus === undefined ? undefined : d.at.get(focus)
-  const left = f === undefined ? 0 : Math.max(0, Math.min(f.x + Math.floor(f.w / 2) - Math.floor(c.width / 2), d.canvas.width - c.width))
+  // Scroll by whole columns: the leftmost column start that keeps the focus in view.
+  const starts = [...new Set([0, ...[...d.at.values()].map(p => p.x)])].sort((a, b) => a - b)
+  const left = f === undefined || d.canvas.width <= c.width ? 0 : (starts.find(x => x <= f.x && f.x + f.w <= x + c.width) ?? f.x)
   const top = f === undefined ? 0 : windowOn(d.canvas.height, n, f.y)
   const part = new Canvas(d.canvas.width)
   for (let r = top; r < Math.min(d.canvas.height, top + n); r++) part.rows.push(d.canvas.rows[r] ?? [])
   c.blit(part, -left, y)
 }
 
-export const FLOAT_KEYS = '←→ подзадача  ↑↓ этап  enter план  s спека  f в панель  w работа'
+export const FLOAT_KEYS = '←→ подзадача  ↑↓ этап  enter план  s спека  f панель  w работа'
 
 /**
  * The floating window, `width` by `height`: the stages across, the subtasks
@@ -247,7 +261,7 @@ export function floating(view: View, width: number, height: number): Canvas {
     const sd = drawHorizontal(sg)
     const n = Math.min(sd.canvas.height, 3)
     across(c, sd, y, n, stage.id, [stage.id])
-    y += n + 1
+    y += n
   }
   row(c, y++, small ? 'ПЛАН' : `ЭТАП ${stage.id} · ${stageName(stage).toUpperCase()}`, 'label', tg.nodes.length === 0 ? '' : counted(tg))
   if (tg.nodes.length === 0) row(c, y, stage.plan === undefined ? 'Плана этапа ещё нет.' : 'В плане этапа нет подзадач.', 'dim')

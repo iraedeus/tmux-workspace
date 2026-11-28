@@ -77,6 +77,17 @@ test('j moves the cursor, and the line under the graphs tells what it is on', as
   await until('moved', () => screen().includes('S03 Вид · ждёт S02'))
 })
 
+test('← goes to the stages, ↓ to the next one, → into its subtasks', async () => {
+  t('send-keys', '-t', block, 'h')
+  await until('on the stage', () => screen().includes('01 core · в работе'))
+  t('send-keys', '-t', block, 'j')
+  await until('next stage', () => screen().includes('02 view · ждёт 01') && screen().includes('ЭТАП 02 · VIEW'))
+  t('send-keys', '-t', block, 'k', 'l')
+  await until('into the subtasks', () => screen().includes('S02 Разбор · в работе'))
+  t('send-keys', '-t', block, 'j')
+  await until('back where it was', () => screen().includes('S03 Вид · ждёт S02'))
+})
+
 test('a plan that changes is drawn again', async () => {
   write('.agents/map/01-core/plan.md', plan('принято'))
   await until('redrawn', () => screen().includes('✓ S02 Разбор'))
