@@ -115,6 +115,7 @@ test('the default config reads', () => {
       ['git-map', 'right', undefined, 'g', true],
       ['plan', 'right', 'float', 'p', false],
       ['bg-log', 'right', 'float', 'b', false],
+      ['agents-map', 'left', undefined, 'a', true],
     ],
   )
   assert.deepEqual(

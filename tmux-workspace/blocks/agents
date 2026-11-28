@@ -1,0 +1,4 @@
+#!/bin/sh
+# The works planned in .agents as a workspace block: stages and subtasks with their states.
+here=$(dirname "$(readlink -f "$0")")
+exec node --experimental-strip-types --no-warnings "$here/../src/agentsBlock.ts" "$@"

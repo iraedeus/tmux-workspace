@@ -57,6 +57,19 @@ margin_y = 5           # clear of the agent's prompt
 # Shown by a command it closes 8 s after the last one ends, while it floats;
 # dock it (x) to keep it.
 
+[[block]]
+name = "agents-map"
+cmd = "{blocks}/agents --cwd {cwd} --pane {main}"
+float_cmd = "{blocks}/agents --cwd {cwd} --pane {main} --float"   # floating: both graphs across
+key = "a"
+place = "left"         # a strip of its own: the stages and the subtasks of one stage
+size = 46              # columns
+anchor = "centre"      # floating: in the middle
+width = 72
+height = 12
+# The plans the stage-pipeline skills keep in .agents: f in the block floats
+# or docks it, w picks the work.
+
 # Layouts: the menu's 1 to 9, `/ws layout <name>` from the prompt.
 
 [[layout]]
