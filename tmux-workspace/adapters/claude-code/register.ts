@@ -50,6 +50,9 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
+    // /clear (/new) and /resume end the conversation, not Claude Code: it goes
+    // on in the same pane and no session.start comes to attach it again.
+    if (e.reason === 'clear' || e.reason === 'resume') return next(e)
     try {
       const pane = await tmuxPane($)
       if (pane !== '') await ws($, ['detach', '--main', pane])

@@ -55,6 +55,22 @@ test('a session in tmux marks its pane and binds; its end hides the blocks', asy
   ])
 })
 
+// /clear (and /new) or /resume ends the conversation, but Claude Code goes on
+// in the same pane and no session.start follows: the blocks stay.
+test('/clear and /resume keep the blocks: Claude Code goes on in its pane', async ($, on) => {
+  const { runs } = engine(on)
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  await $.session.end({ reason: 'clear', sessionId: 's1', resume: { id: 's1' } })
+  await $.session.end({ reason: 'resume', sessionId: 's2', resume: { id: 's2' } })
+  expect(cli(runs)).toEqual([['attach', '--main', '%7', '--agent', 'claude-code']])
+  await $.session.end({ reason: 'prompt_input_exit', sessionId: 's3', resume: { id: 's3' } })
+  expect(cli(runs)).toEqual([
+    ['attach', '--main', '%7', '--agent', 'claude-code'],
+    ['detach', '--main', '%7'],
+  ])
+})
+
 test('/ws opens the menu, /ws <block> toggles it, layouts, save and restore pass through', async ($, on) => {
   const { runs } = engine(on)
   await $.command.run(ws(''))

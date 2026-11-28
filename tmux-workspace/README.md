@@ -50,7 +50,7 @@ The workspace learns about the agent from an adapter ([docs/adapters.md](docs/ad
 
 | Agent | Adapter | It sends |
 |---|---|---|
-| Claude Code | this plugin's mod, `adapters/claude-code` | attach, `turn.start`, `turn.end`, `agent.ask`, detach |
+| Claude Code | this plugin's mod, `adapters/claude-code` | attach, `turn.start`, `turn.end`, `agent.ask`, detach once Claude Code ends (`/clear`, `/new` and `/resume` keep the blocks) |
 | Codex | hooks in Codex's `hooks.json`: `tmux-workspace adapter install codex` | attach, `git.change`, `turn.start`, `turn.end`, `agent.ask`, detach |
 | Antigravity (`agy`) | an entry in `~/.gemini/config/hooks.json`: `tmux-workspace adapter install antigravity` | attach, `git.change`, `turn.start`, `turn.end`, `agent.ask`, detach once agy ends |
 | any CLI | `tmux-workspace run -- <command>` | attach, `git.change` from the repository, detach |

@@ -3,6 +3,12 @@
 tmux-workspace's versions; git-map and agents-map keep their own in their
 `workspace.toml` and `.claude-plugin/plugin.json`.
 
+## Unreleased
+
+- Claude Code: `/clear`, `/new` and `/resume` no longer hide the blocks.
+  They end the conversation, not Claude Code, and no new session start
+  came to show the blocks again. git-map's mini-map stays too.
+
 ## 0.5.0 — 2026-11-28
 
 - Turns: `turn.start` and `turn.end` from Claude Code, Codex and agy, and
