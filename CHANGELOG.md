@@ -3,7 +3,7 @@
 tmux-workspace's versions; git-map and agents-map keep their own in their
 `workspace.toml` and `.claude-plugin/plugin.json`.
 
-## 0.4.0 — not released yet
+## 0.4.0 — 2026-11-28
 
 - tmux-workspace brings no block of its own. agents-map is a plugin beside
   git-map, with a Claude Code mod that adds it to the workspace and hands
@@ -17,6 +17,10 @@ tmux-workspace's versions; git-map and agents-map keep their own in their
   `doctor`.
 - Gone: the bundled plugins, `{blocks}` and `blocks/`, `docs/formats.md`; the
   default config's only layout is `focus`.
+- Checked on the real agents (Codex 0.172, Antigravity): the hooks go on once
+  their call is read, since Codex leaves a background hook's stdin open; Codex
+  runs SessionStart with the first message, not when its window opens, and
+  `doctor` says so first.
 
 ## 0.3.0 — 2026-11-28
 
