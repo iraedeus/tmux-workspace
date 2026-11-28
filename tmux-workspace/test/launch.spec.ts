@@ -120,7 +120,9 @@ test('launch from a terminal: once the agent ends, what it printed is on the ter
   const py = `import os,pty,sys\npid,fd=pty.fork()\nif pid==0: os.execvp(sys.argv[1],sys.argv[1:])\nout=b''\nwhile True:\n  try: b=os.read(fd,4096)\n  except OSError: break\n  if not b: break\n  out+=b\n_,st=os.waitpid(pid,0)\nsys.stdout.write(out.decode('utf8','replace'))\nsys.stdout.write('\\nEXIT %d' % os.waitstatus_to_exitcode(st))\n`
   const got = execFileSync('python3', ['-I', '-c', py, CLI, 'launch', 'codex', 'fix it;'], { env, encoding: 'utf8', timeout: 15_000 })
   // After tmux gave the terminal back (it leaves its screen with ?1049l): the agent's lines.
-  const after = got.slice(got.lastIndexOf('\x1b[?1049l'))
+  // (An agent that ends this fast may be gone before tmux attaches at all.)
+  const after = got.slice(Math.max(0, got.lastIndexOf('\x1b[?1049l')))
+  assert.doesNotMatch(got, /can't find session/)
   assert.match(after, /args: fix it;/, got)
   assert.match(after, /Resume this session with: codex resume 42\x1b\[0m\r\n\nEXIT 3$/)
   assert.match(got, /EXIT 3$/)

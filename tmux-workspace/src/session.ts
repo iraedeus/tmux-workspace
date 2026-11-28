@@ -75,10 +75,14 @@ export function runSession(s: Session, env: NodeJS.ProcessEnv): number {
     if (started.error !== undefined) throw new Error(`tmux: ${started.error.message}`)
     if (started.status !== 0) return started.status ?? 1
     const { screen, status } = leavings(keep)
-    // An agent that ended at once took its session with it: nothing to attach to.
-    const attached = existsSync(status) ? { status: 0 } : spawnSync('tmux', attach, { stdio: 'inherit', env })
-    // No terminal to attach to (no TERM, say): the agent would go on out of sight.
-    if (attached.status !== 0 && !existsSync(screen)) spawnSync('tmux', [...s.socket, 'kill-session', '-t', s.name], { stdio: 'ignore', env })
+    // tmux's word on a failed attach is kept back: an agent that ended at
+    // once took its session with it, and what it left is printed below.
+    const attached = spawnSync('tmux', attach, { stdio: ['inherit', 'inherit', 'pipe'], env })
+    if (attached.status !== 0 && !existsSync(screen)) {
+      process.stderr.write(attached.stderr)
+      // No terminal to attach to (no TERM, say): the agent would go on out of sight.
+      spawnSync('tmux', [...s.socket, 'kill-session', '-t', s.name], { stdio: 'ignore', env })
+    }
     if (existsSync(screen)) {
       const text = leftText(readFileSync(screen, 'utf8'))
       if (text !== '') process.stdout.write(`${text}\x1b[0m\n`)
