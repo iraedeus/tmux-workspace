@@ -119,7 +119,9 @@ test('the titles carry buttons when the mouse is on, none on the agent\'s pane',
   assert.match(format, /#\[range=control\|7\]\[#\{\?pane_floating_flag,dock,float\}\]/)
   assert.match(format, /#\[range=control\|6\]\[≡\]/)
   assert.match(format, /#\{\?#\{@ws-main\},,/)
-  assert.equal(borderFormat(false), ' #{pane_title} ')
+  assert.equal(borderFormat(false), ' #{pane_title} #[align=right]#{?#{&&:#{@ws-main},#{@ws-badge}},#{@ws-badge} ,}')
+  // The agent's pane shows what a plugin put in @ws-badge, at the right, before its menu.
+  assert.ok(borderFormat(true).includes('#[align=right]#{?#{&&:#{@ws-main},#{@ws-badge}},#{@ws-badge} ,}'), borderFormat(true))
 })
 
 test('a size step grows a tiled pane along its strip, a floating one both ways, never past the window', () => {

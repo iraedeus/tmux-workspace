@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ConfigError, parseBlock } from './config.ts'
+import { ConfigError, isEventName, parseBlock } from './config.ts'
 import { parseToml } from './toml.ts'
 import type { TomlTable, TomlValue } from './toml.ts'
 
@@ -26,6 +26,8 @@ export type Plugin = {
   manifest: string
   /** Its blocks' tables as written, each checked to read as a block. */
   blocks: TomlTable[]
+  /** Its hooks: commands run in the background after the events they name. */
+  hooks: { on: string[]; cmd: string }[]
 }
 
 export class PluginError extends Error {}
@@ -56,7 +58,7 @@ function unknownKeys(where: string, t: TomlTable, known: readonly string[]): voi
 export function parseManifest(source: string, root: string, path: string): Plugin {
   try {
     const doc = parseToml(source)
-    unknownKeys('manifest', doc, ['plugin', 'block'])
+    unknownKeys('manifest', doc, ['plugin', 'block', 'hook'])
     const p = table('[plugin]', doc.plugin)
     unknownKeys('[plugin]', p, PLUGIN_KEYS)
     const name = text('[plugin].name', p.name) ?? fail('[plugin].name', 'is missing')
@@ -73,7 +75,23 @@ export function parseManifest(source: string, root: string, path: string): Plugi
       parseBlock(`[[block]] ${typeof t.name === 'string' ? `"${t.name}"` : i + 1}`, t)
       return t
     })
-    return { name, ...(version === undefined ? {} : { version }), ...(description === undefined ? {} : { description }), root, manifest: path, blocks }
+    const rawHooks = doc.hook ?? []
+    if (!Array.isArray(rawHooks)) fail('hook', 'must be written [[hook]]')
+    const hooks = rawHooks.map((entry, i) => {
+      const where = `[[hook]] ${i + 1}`
+      const h = table(where, entry)
+      unknownKeys(where, h, ['on', 'cmd'])
+      const cmd = text(`${where}.cmd`, h.cmd) ?? fail(`${where}.cmd`, 'is missing')
+      if (h.on === undefined) fail(`${where}.on`, 'is missing')
+      if (!Array.isArray(h.on)) fail(`${where}.on`, 'must be a list of event names')
+      const on = h.on.map(e => {
+        if (typeof e !== 'string' || !isEventName(e)) fail(`${where}.on`, `"${String(e)}" is not an event name: lowercase words joined by dots`)
+        return e
+      })
+      if (on.length === 0) fail(`${where}.on`, 'names no event')
+      return { on, cmd }
+    })
+    return { name, ...(version === undefined ? {} : { version }), ...(description === undefined ? {} : { description }), root, manifest: path, blocks, hooks }
   } catch (err) {
     if (err instanceof PluginError || err instanceof ConfigError) throw new PluginError(`${path}: ${err.message}`)
     throw new PluginError(`${path}: ${err instanceof Error ? err.message : String(err)}`)

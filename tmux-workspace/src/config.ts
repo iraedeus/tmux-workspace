@@ -101,7 +101,10 @@ export type Look = {
 /** A named set of blocks, shown at their places: the menu's 1 to 9. */
 export type Layout = { name: string; key: string; blocks: string[] }
 
-export type Config = { look: Look; blocks: Block[]; layouts: Layout[] }
+/** A plugin's hook: its command, run in the background after each event it names. */
+export type Hook = { plugin: string; root: string; on: string[]; cmd: string }
+
+export type Config = { look: Look; blocks: Block[]; layouts: Layout[]; hooks: Hook[] }
 
 export class ConfigError extends Error {}
 
@@ -360,7 +363,8 @@ export function buildConfig(plugins: readonly Plugin[], layers: readonly TomlTab
     if (!layouts.some(l => l.name === start)) fail('[workspace].start_layout', `names no layout "${start}"`)
     look.startLayout = start
   }
-  return { config: { look, blocks, layouts }, warnings }
+  const hooks = plugins.flatMap(p => p.hooks.map(h => ({ plugin: p.name, root: p.root, on: h.on, cmd: h.cmd })))
+  return { config: { look, blocks, layouts, hooks }, warnings }
 }
 
 /** One config file on its own, with no plugins. */

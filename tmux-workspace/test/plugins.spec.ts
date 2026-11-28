@@ -201,3 +201,24 @@ test('init writes a short config of examples that changes nothing; check says wh
     else process.env.XDG_STATE_HOME = state
   }
 })
+
+test('a plugin may hook events: each [[hook]] names the events and the command, run with {root}', () => {
+  const p = plugin('[plugin]\nname = "status"\n[[hook]]\non = ["turn.start", "turn.end", "attach", "detach"]\ncmd = "{root}/update --main {main} --event {event}"', '/p/status')
+  assert.deepEqual(p.hooks, [{ on: ['turn.start', 'turn.end', 'attach', 'detach'], cmd: '{root}/update --main {main} --event {event}' }])
+  const { config } = buildConfig([p], [])
+  assert.deepEqual(config.hooks, [{ plugin: 'status', root: '/p/status', on: ['turn.start', 'turn.end', 'attach', 'detach'], cmd: '{root}/update --main {main} --event {event}' }])
+  assert.deepEqual(config.blocks, [], 'a plugin may bring hooks and no block')
+})
+
+test('a hook that does not read is an error in the manifest', () => {
+  const cases: [string, RegExp][] = [
+    ['[plugin]\nname = "a"\n[[hook]]\non = ["turn.end"]', /\[\[hook\]\] 1\.cmd: is missing/],
+    ['[plugin]\nname = "a"\n[[hook]]\ncmd = "x"', /\[\[hook\]\] 1\.on: is missing/],
+    ['[plugin]\nname = "a"\n[[hook]]\non = ["Turn End"]\ncmd = "x"', /\[\[hook\]\] 1\.on: "Turn End" is not an event name/],
+    ['[plugin]\nname = "a"\n[[hook]]\non = []\ncmd = "x"', /\[\[hook\]\] 1\.on: names no event/],
+    ['[plugin]\nname = "a"\n[[hook]]\non = ["x"]\ncmd = "x"\nwhen = 1', /\[\[hook\]\] 1\.when: is not a setting/],
+  ]
+  for (const [text, message] of cases) {
+    assert.throws(() => plugin(text), (err: unknown) => err instanceof PluginError && message.test(err.message), text)
+  }
+})

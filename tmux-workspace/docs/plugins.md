@@ -107,6 +107,35 @@ what was left out.
 What your config gets wrong stays an error, naming the key, so a typo is not a
 block that quietly does nothing.
 
+## Hooks: after an event
+
+A plugin may act on events while none of its blocks is up: `[[hook]]` names
+the events and the command, which the workspace runs in the background on the
+tmux server right after the event is written down. A hook never holds the
+event up, and one that fails fails alone.
+
+```toml
+[[hook]]
+on = ["turn.start", "turn.end", "agent.ask", "attach", "detach"]
+cmd = "{root}/update --main {main} --event {event}"
+```
+
+`on` takes event names, and `attach`, `detach` and `set` for those records
+(see [watch](#following-events-watch)). In `cmd`: `{root}` the plugin's
+folder, `{main}` the agent's pane, `{event}` what happened, and the values the
+event carried. `tmux-workspace plugin list` shows each plugin's hooks.
+
+### A word on the agent's pane
+
+The agent's pane shows, at the right of its top border, what a plugin puts in
+its pane option `@ws-badge` (text, tmux styles allowed):
+
+```sh
+tmux set-option -p -t "$AGENT_PANE" @ws-badge 'codex #[fg=yellow]●#[default]'
+```
+
+Keep it short: it shares the border with the pane's title and buttons.
+
 ## Following events: watch
 
 A block that is up learns of events and of values handed over with `set` by

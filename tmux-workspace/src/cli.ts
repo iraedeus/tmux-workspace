@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { canonicalEvent, ConfigError, isEventName, ROOT, stateDir, userConfigPath } from './config.ts'
+import type { Config } from './config.ts'
 import { diagnose, gatherFacts, renderDoctor, version } from './doctor.ts'
 import { appendRecord, EVENTS_VERSION, eventsPath, watchEvents } from './events.ts'
 import type { EventRecord } from './events.ts'
@@ -43,6 +44,7 @@ import {
   unbind,
   shellQuote,
   WorkspaceError,
+  expand,
 } from './workspace.ts'
 import type { Context, SavedBlock, Tmux } from './workspace.ts'
 
@@ -258,11 +260,31 @@ function serverEvents(t: Tmux): string {
 }
 
 /** Writes an event or a `set` down for `watch`; a failure to never stands in the way of what was done. */
-function record(t: Tmux, r: EventRecord): void {
+function record(t: Tmux, r: EventRecord, config?: Config): void {
   try {
     appendRecord(serverEvents(t), r)
   } catch {
     // No server to name the file by, or the state folder will not take it.
+  }
+  if (config !== undefined) runHooks(t, config, r)
+}
+
+/**
+ * The plugins' hooks on this record's event (`attach`, `detach` and `set` by
+ * their kinds), each in the background on the tmux server: a hook never holds
+ * up the event, and one that fails fails alone. In its command: {root},
+ * {main}, {event} and the values the record carried.
+ */
+function runHooks(t: Tmux, config: Config, r: EventRecord): void {
+  const event = r.kind === 'event' ? r.name : r.kind
+  for (const h of config.hooks) {
+    if (!h.on.includes(event)) continue
+    const cmd = expand(h.cmd, { ...r.vars, root: h.root, main: r.main, event })
+    try {
+      t(['run-shell', '-b', cmd])
+    } catch {
+      // No server: nobody to tell.
+    }
   }
 }
 
@@ -318,7 +340,10 @@ function pluginCommand(rest: readonly string[], t: Tmux): string {
   }
   if (verb === 'list') {
     const { plugins, warnings } = loadConfig()
-    const rows = plugins.map(f => `${f.plugin.name.padEnd(14)} ${(f.plugin.version ?? '').padEnd(10)} ${f.source.padEnd(9)} ${f.plugin.root}`)
+    const rows = plugins.map(f => {
+      const on = [...new Set(f.plugin.hooks.flatMap(h => h.on))]
+      return `${f.plugin.name.padEnd(14)} ${(f.plugin.version ?? '').padEnd(10)} ${f.source.padEnd(9)} ${f.plugin.root}${on.length === 0 ? '' : `  hooks: ${on.join(', ')}`}`
+    })
     const out = rows.length === 0 ? ['no plugins'] : rows
     return (warnings.length === 0 ? out : [...out, 'left out:', ...warnings.map(w => `  ${w}`)]).join('\n')
   }
@@ -374,7 +399,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       if (args.agent !== undefined) keepVars(ctx, { agent: args.agent })
       if (!isAttached) {
         const cwd = t(['display-message', '-p', '-t', ctx.main, '#{pane_current_path}']).trim()
-        record(t, { v: EVENTS_VERSION, kind: 'attach', main: ctx.main, vars: { agent: args.agent ?? '', cwd }, at: Date.now() })
+        record(t, { v: EVENTS_VERSION, kind: 'attach', main: ctx.main, vars: { agent: args.agent ?? '', cwd }, at: Date.now() }, config)
       }
       if (isAttached) return `${ctx.main} is the agent's pane already`
       const remembered = projectFile(t, ctx.main)
@@ -397,7 +422,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       }
       const hidden = hideAll(ctx)
       unmarkMain(t, ctx.main)
-      record(t, { v: EVENTS_VERSION, kind: 'detach', main: ctx.main, vars: {}, at: Date.now() })
+      record(t, { v: EVENTS_VERSION, kind: 'detach', main: ctx.main, vars: {}, at: Date.now() }, config)
       return `hid ${hidden.join(', ') || 'nothing'}`
     }
     case 'adapt': {
@@ -438,14 +463,14 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       ].join('\n')
     case 'set':
       keepVars(ctx, args.vars)
-      record(t, { v: EVENTS_VERSION, kind: 'set', main: ctx.main, vars: args.vars, at: Date.now() })
+      record(t, { v: EVENTS_VERSION, kind: 'set', main: ctx.main, vars: args.vars, at: Date.now() }, config)
       return ''
     case 'event': {
       const name = rest[0]
       if (name === undefined) throw new WorkspaceError('event needs a name')
       if (!isEventName(name)) throw new WorkspaceError(`"${name}" is not an event name: lowercase words joined by dots`)
       const shown = onEvent(ctx, name, args.vars).join(', ')
-      record(t, { v: EVENTS_VERSION, kind: 'event', name: canonicalEvent(name), main: ctx.main, vars: args.vars, at: Date.now() })
+      record(t, { v: EVENTS_VERSION, kind: 'event', name: canonicalEvent(name), main: ctx.main, vars: args.vars, at: Date.now() }, config)
       return shown
     }
     case 'setup':

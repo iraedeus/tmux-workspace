@@ -614,12 +614,14 @@ export function menuPopupArgs(view: MenuView, items: readonly MenuItem[], ui: st
  * right: float or dock, the menu, close. The agent's pane gets the menu alone.
  */
 export function borderFormat(mouse: boolean): string {
-  if (!mouse) return ' #{pane_title} '
+  // What a plugin says on the agent's pane (@ws-badge): the other agents, say.
+  const badge = '#{?#{&&:#{@ws-main},#{@ws-badge}},#{@ws-badge} ,}'
+  if (!mouse) return ` #{pane_title} #[align=right]${badge}`
   const title = '#[range=control|5] #{pane_title} #[norange]'
   const float = '#[range=control|7][#{?pane_floating_flag,dock,float}]#[norange] '
   const menu = '#[range=control|6][≡]#[norange]'
   const closeButton = ' #[range=control|9][x]#[norange]'
-  return `${title}#{?#{mouse},#[align=right]#{?#{@ws-main},,${float}}${menu}#{?#{@ws-main},,${closeButton}},}`
+  return `${title}#[align=right]${badge}#{?#{mouse},#{?#{@ws-main},,${float}}${menu}#{?#{@ws-main},,${closeButton}},}`
 }
 
 /** The hook that floats or docks the strips when the window's width changes. */

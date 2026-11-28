@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -464,6 +464,29 @@ test('attach and detach are written down for watch, with the agent and its folde
   assert.equal(mine[0]?.vars.agent, 'codex')
   assert.equal(mine[0]?.vars.cwd, dir)
   t(['kill-window', '-t', pane])
+})
+
+test('a plugin\'s hook runs after the events it names, with its folder and the pane; a hook that fails does not fail the event', async () => {
+  const root = join(dir, 'status-plugin')
+  mkdirSync(root, { recursive: true })
+  writeFileSync(join(root, 'workspace.toml'), '[plugin]\nname = "status"\n[[hook]]\non = ["turn.end", "attach"]\ncmd = "{root}/update {main} {event}"\n[[hook]]\non = ["turn.end"]\ncmd = "exit 3"\n')
+  writeFileSync(join(root, 'update'), '#!/bin/sh\ntmux set-option -p -t "$1" @ws-badge "codex ● $2"\n', { mode: 0o755 })
+  run(['plugin', 'add', root], t)
+  try {
+    const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
+    run(['attach', '--main', pane], t)
+    run(['event', 'turn.end', '--main', pane], t)
+    let badge = ''
+    for (let i = 0; i < 50 && !badge.includes('turn.end'); i++) {
+      await new Promise(r => setTimeout(r, 100))
+      badge = t(['show-options', '-p', '-qv', '-t', pane, '@ws-badge']).trim()
+    }
+    assert.equal(badge, 'codex ● turn.end')
+    assert.match(t(['display-message', '-p', '-t', pane, '#{E:pane-border-format}']), /codex ● turn\.end/)
+    t(['kill-window', '-t', pane])
+  } finally {
+    run(['plugin', 'remove', 'status'], t)
+  }
 })
 
 test('unbind puts the look and the key back as they were', () => {
