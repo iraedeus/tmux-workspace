@@ -125,7 +125,8 @@ function changed(w: Work): number {
 function reload(): void {
   works = loadWorks(root)
   const before = work?.dir
-  const branch = quiet('git', ['-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'])
+  // symbolic-ref names the branch before its first commit too.
+  const branch = quiet('git', ['-C', root, 'symbolic-ref', '--short', '-q', 'HEAD'])
   work = chooseWork(works, { pinned, ...(branch === '' ? {} : { branch }), changed })
   if (work?.dir !== before) cursor = undefined
 }

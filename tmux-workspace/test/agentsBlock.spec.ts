@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -47,6 +47,8 @@ before(() => {
   write('.agents/map/general-plan.md', '### Этап 01. `01-core` — ядро\n\n**Статус:** в работе\n**Зависит:** —\n\n### Этап 02. `02-view` — вид\n\n**Статус:** ожидает\n**Зависит:** 01\n')
   write('.agents/map/01-core/plan.md', plan('в работе'))
   write('.agents/other/plan.md', '# Другая работа\n')
+  // The other work's plan changed last: the branch, with no commit yet, must still win.
+  utimesSync(join(repo, '.agents/other/plan.md'), new Date(), new Date(Date.now() + 60_000))
   t('-f', '/dev/null', 'new-session', '-d', '-s', 'test', '-x', '120', '-y', '30', 'sleep 600')
   main = t('display-message', '-p', '-t', 'test', '#{pane_id}').trim()
   block = t('split-window', '-d', '-h', '-l', '46', '-P', '-F', '#{pane_id}', '-t', main, `${BLOCK} --cwd ${repo} --pane ${main}`).trim()
