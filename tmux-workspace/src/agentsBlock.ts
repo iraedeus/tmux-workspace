@@ -20,9 +20,11 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { press } from './agents/clicks.ts'
+import type { Click } from './agents/clicks.ts'
 import { chooseWork } from './agents/current.ts'
 import { docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './agents/panel.ts'
-import type { Canvas, Target } from './agents/draw.ts'
+import type { Canvas } from './agents/draw.ts'
 import type { Cursor } from './agents/panel.ts'
 import { loadWorks } from './agents/works.ts'
 import type { Work } from './agents/works.ts'
@@ -354,16 +356,13 @@ function onKey(key: string): void {
   draw()
 }
 
-/** Two clicks on the same thing this close (ms) are a double click. */
-const DOUBLE_CLICK = 400
-let lastClick: { target: Target; at: number } | undefined
-
-const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b)
+/** The last press that picked something, for a double click. */
+let lastClick: Click | undefined
 
 /**
  * A mouse event, as SGR reports it (`ESC [ < b ; x ; y M`, `m` released): a
  * press of the left button picks what it lands on, a second one soon after on
- * the same thing opens it, the wheel walks as ↑↓.
+ * the same cell opens what the first picked (see `press`), the wheel walks as ↑↓.
  */
 function onMouse(seq: string): void {
   const m = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/.exec(seq)
@@ -372,11 +371,9 @@ function onMouse(seq: string): void {
   if (button === 64) return onKey(UP[0] ?? '')
   if (button === 65) return onKey(DOWN[0] ?? '')
   if (button !== 0) return
-  const target = drawnCanvas?.spotAt(Number(m[2]) - 1, Number(m[3]) - 1)
+  const { target, double, last } = press(lastClick, Number(m[2]) - 1, Number(m[3]) - 1, Date.now(), (x, y) => drawnCanvas?.spotAt(x, y))
+  lastClick = last
   if (target === undefined) return
-  const now = Date.now()
-  const double = lastClick !== undefined && same(lastClick.target, target) && now - lastClick.at < DOUBLE_CLICK
-  lastClick = double ? undefined : { target, at: now }
   message = undefined
   if ('work' in target) {
     if (picking === undefined) return
