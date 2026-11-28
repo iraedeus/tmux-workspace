@@ -290,6 +290,29 @@ test('in a narrow window the strips float, and dock back once it is wide', () =>
   ws('layout', 'focus')
 })
 
+test('in a narrow window a block floats as it shows: by its key, a layout, a saved layout, each to a corner of its own', () => {
+  const where = () => all().filter(p => p.block !== '').map(p => [p.block, p.isFloating]).sort()
+  const corners = () => all().filter(p => p.block !== '').map(p => t(['show-options', '-p', '-v', '-q', '-t', p.id, '@ws-anchor']).trim())
+  ws('layout', 'focus')
+  t(['resize-window', '-t', 'test', '-x', '90', '-y', '40'])
+  ws('toggle', 'side')
+  assert.deepEqual(where(), [['side', true]], 'shown by its key')
+  ws('layout', 'focus')
+  ws('layout', 'both')
+  assert.deepEqual(where(), [['log', true], ['side', true]], 'a layout')
+  assert.equal(new Set(corners()).size, 2, `a corner each: ${corners().join(' ')}`)
+  ws('save', 'narrow-test')
+  ws('layout', 'focus')
+  ws('restore', 'narrow-test')
+  assert.deepEqual(where(), [['log', true], ['side', true]], 'a saved layout')
+  // Saved while narrow, it is the strips' layout: wide, they dock.
+  ws('layout', 'focus')
+  t(['resize-window', '-t', 'test', '-x', '120', '-y', '40'])
+  ws('restore', 'narrow-test')
+  assert.deepEqual(where(), [['log', false], ['side', false]], 'saved narrow, restored wide')
+  ws('layout', 'focus')
+})
+
 test('adapt runs one at a time: resize hooks firing together leave the blocks right', async () => {
   // As a window being dragged narrow and back fires the hook again and again.
   const adapts = (n: number) =>

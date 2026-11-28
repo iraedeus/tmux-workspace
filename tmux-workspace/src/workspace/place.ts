@@ -5,6 +5,7 @@
 import { ANCHORS, canonicalEvent } from '../config.ts'
 import type { Anchor, Block, Size } from '../config.ts'
 import { WorkspaceError } from '../kit.ts'
+import { withServerLock } from '../lock.ts'
 import { ANCHOR, BLOCK, blockNamed, expand, keepVars, NARROWED, paneById, panes, settingsFor, shownPane, storedVars, STRIP, windowSize } from './panes.ts'
 import type { Box, Context, Pane } from './panes.ts'
 
@@ -149,6 +150,9 @@ export function show(
   if (!floats) {
     ctx.t(['set-option', '-p', '-t', id, STRIP, place])
     balanceStrip(ctx, place)
+    // A narrow window has no strips: the block floats as the resize hook
+    // would float it, and one at a time with the hook's own adapt.
+    if (isNarrow(ctx)) withServerLock(ctx.t, `adapt-${ctx.main}`, () => adapt(ctx))
   }
   return { id, isNew: true }
 }
@@ -216,6 +220,12 @@ export function toggleFloat(ctx: Context, id: string, at?: Anchor): 'floating' |
   return 'docked'
 }
 
+/** Whether the window is below `[workspace].narrow` columns, where strips float. */
+function isNarrow(ctx: Context): boolean {
+  const narrow = ctx.config.look.narrow
+  return narrow > 0 && windowSize(ctx)[0] < narrow
+}
+
 /** The corners narrow-window floats go to, one block each. */
 const NARROW_CORNERS: Anchor[] = ['top-right', 'bottom-right', 'top-left', 'bottom-left']
 
@@ -224,13 +234,15 @@ const NARROW_CORNERS: Anchor[] = ['top-right', 'bottom-right', 'top-left', 'bott
  * agent), one per corner; once the window is wide again they dock back.
  */
 export function adapt(ctx: Context): string {
-  const narrow = ctx.config.look.narrow
-  const [width] = windowSize(ctx)
   const all = panes(ctx.t, ctx.main)
-  if (narrow > 0 && width < narrow) {
+  if (isNarrow(ctx)) {
     const tiled = all.filter(p => p.block !== '' && !p.isFloating)
+    // After the ones floated already: a block shown in a narrow window takes the next corner.
+    const taken = all.filter(p => p.isFloating && p.isNarrowed).length
     tiled.forEach((p, i) => {
-      toggleFloat(ctx, p.id, NARROW_CORNERS[i % NARROW_CORNERS.length])
+      // The resize hook's adapt may have floated it a moment ago.
+      if (paneById(ctx, p.id).isFloating) return
+      toggleFloat(ctx, p.id, NARROW_CORNERS[(taken + i) % NARROW_CORNERS.length])
       ctx.t(['set-option', '-p', '-t', p.id, NARROWED, '1'])
     })
     return tiled.length === 0 ? '' : `floated ${tiled.map(p => p.block).join(', ')}`

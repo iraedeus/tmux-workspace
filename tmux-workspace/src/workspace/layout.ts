@@ -28,6 +28,8 @@ export function snapshot(ctx: Context): SavedBlock[] {
   return panes(ctx.t, ctx.main)
     .filter(p => p.block !== '')
     .map(p => {
+      // Floated only because the window is narrow: it belongs to its strip.
+      if (p.isFloating && p.isNarrowed) return { block: p.block, isFloating: false }
       if (p.isFloating) {
         return { block: p.block, isFloating: true, box: { x: p.left - 1, y: p.top - 1, w: p.width + 2, h: p.height + 2 } }
       }
