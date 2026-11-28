@@ -170,3 +170,19 @@ found as for Codex, with agy's TUI for Codex's; each call leaves a line in
   each over once with `--set` before the event that needs it.
 - Keep to the event names of the README where they fit; name the rest after
   the agent or the plugin, as `codex.turn.end`.
+
+### One that comes with tmux-workspace
+
+An adapter in this repository is a folder in `adapters/` with an
+`adapter.ts` that describes it to the workspace (`Adapter`, in
+[`src/kit.ts`](../src/kit.ts)), and a line in
+[`adapters/index.ts`](../adapters/index.ts). The description is all the
+workspace knows of the agent: its name and command, how to tell it is on
+the machine, which of its command lines are no session (for `launch`), how
+to install and remove it (for `adapter`), setup's step, and what `doctor`
+looks at and says. What the adapters share (finding the pane, the hook
+log, the agents' `hooks.json`, `detachAfter`) is in `adapters/lib/`.
+
+From the workspace's code an adapter takes `run` (`src/cli.ts`) and the
+shared modules `src/kit.ts` and `src/tmux.ts`, nothing else; the workspace's
+code imports no adapter. `test/boundaries.spec.ts` checks both.

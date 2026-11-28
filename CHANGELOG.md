@@ -18,6 +18,16 @@ tmux-workspace's versions; git-map and agents-map keep their own in their
 - A tmux-workspace speaks the plugin APIs from its oldest to its newest, and
   says which side to update for a plugin out of them.
 - Claude Code: `/clear`, `/new` and `/resume` no longer hide the blocks.
+- The code is laid out anew, and nothing changes for a plugin: the core
+  (`src/`) knows no agent by name, each adapter describes itself
+  (`adapters/<name>/adapter.ts`, listed in `adapters/index.ts`), the command
+  line is read once and each command is a module of `src/commands/`, and
+  `workspace.ts` is split by what it does ([adapters.md](tmux-workspace/docs/adapters.md#one-that-comes-with-tmux-workspace)).
+- An unknown command is named as such even with no tmux server, and
+  `unbind` works with a config that does not read.
+- Two hooks at once no longer lose a line of `hook.log`.
+- The tests no longer unbind the tmux server of the person running them
+  (socket `tmux-workspace`): the borders and keys stayed gone after `npm test`.
   They end the conversation, not Claude Code, and no new session start
   came to show the blocks again. git-map's mini-map stays too.
 
