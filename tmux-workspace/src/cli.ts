@@ -12,6 +12,7 @@ import { appendRecord, EVENTS_VERSION, eventsPath, watchEvents } from './events.
 import type { EventRecord } from './events.ts'
 import { loadConfig } from './load.ts'
 import { addPlugin, registryPath, removePlugin } from './registry.ts'
+import { spawn, spawnDone } from './spawn.ts'
 import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
 import { installCodex, removeCodex } from '../adapters/codex/install.ts'
 import { withLock } from './lock.ts'
@@ -93,6 +94,12 @@ const USAGE = `usage: tmux-workspace <command> [options]
   keys [--wait]       every key the config gives
   bind                set the look and prefix + key → menu
   unbind              put the look and the key back as they were
+  spawn <branch>      an agent in a git worktree of its own beside the
+                      repository (../<repo>.<branch>), in a window of its
+                      own: the pane's agent, or --agent NAME, or -- <command>
+  spawn <branch> --done
+                      take a clean worktree away with its windows; the
+                      branch stays
   setup [--yes]       the command on PATH, the bind line in tmux's config, the
                       adapters of the agents found: asks before each
   setup --undo        put back what setup did
@@ -158,10 +165,12 @@ type Parsed = {
   yes: boolean
   /** setup: put back what setup did. */
   undo: boolean
+  /** spawn: take the worktree away instead. */
+  done: boolean
 }
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre', since: 'now', yes: false, undo: false }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre', since: 'now', yes: false, undo: false, done: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -183,6 +192,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     else if (a === '--wait') out.wait = true
     else if (a === '--yes') out.yes = true
     else if (a === '--undo') out.undo = true
+    else if (a === '--done') out.done = true
     else if (a === '--since') {
       const since = value()
       if (since !== 'now' && since !== 'start') throw new WorkspaceError(`--since takes now or start, not "${since}"`)
@@ -357,6 +367,13 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
   if (command === '' || command === 'help') return USAGE
   if (command === 'adapter') return adapterCommand(rest)
   if (command === 'plugin') return pluginCommand(rest, t)
+  if (command === 'spawn') {
+    const branch = rest[0]
+    if (branch === undefined) throw new WorkspaceError('spawn needs a branch: tmux-workspace spawn <branch> [--agent NAME] [-- command]')
+    const pane = args.pane ?? t(['display-message', '-p', '#{pane_id}']).trim()
+    if (args.done) return spawnDone(t, { branch, pane })
+    return spawn(t, { branch, pane, cli: CLI, ...(args.agent === undefined ? {} : { agent: args.agent }), ...(args.agentCommand === undefined ? {} : { command: args.agentCommand }) })
+  }
   if (command === 'version') return `tmux-workspace ${version()} (${ROOT})`
   if (command === 'doctor') return renderDoctor(diagnose(gatherFacts(process.env, t))).text
   if (command === 'init') {

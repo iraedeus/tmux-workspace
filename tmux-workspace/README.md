@@ -44,6 +44,24 @@ The workspace learns about the agent from an adapter ([docs/adapters.md](docs/ad
 | Antigravity (`agy`) | an entry in `~/.gemini/config/hooks.json`: `tmux-workspace adapter install antigravity` | attach, `git.change`, `turn.start`, `turn.end`, `agent.ask`, detach once agy ends |
 | any CLI | `tmux-workspace run -- <command>` | attach, `git.change` from the repository, detach |
 
+## Agents in worktrees
+
+```sh
+tmux-workspace spawn feat-x                  # the pane's agent, on branch feat-x
+tmux-workspace spawn fix/login --agent codex # another agent
+tmux-workspace spawn feat-x -- aider --model sonnet
+tmux-workspace spawn feat-x --done           # take the worktree away
+```
+
+`spawn` makes a git worktree of the branch beside the repository,
+`../<repo>.<branch>` (a `/` in the branch is a `-`), from the branch if it is
+there, else a new branch at the pane's commit; opens a window `<repo>:<branch>`
+after the pane's, and runs the agent there through `run`: the pane's agent,
+the one `--agent` names, or the command after `--`. A worktree there already
+with its window is only shown. `spawn <branch> --done` takes a worktree with
+nothing uncommitted away with its windows; the branch stays, to merge or
+drop. agents-status's list does the same with `n`.
+
 ## Keys and mouse
 
 `prefix W` (`Ctrl+B`, then `Shift+W`) opens the menu. It is built each time it

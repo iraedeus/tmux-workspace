@@ -163,7 +163,9 @@ test('reads the options and the values to hand over', () => {
     since: 'now',
     yes: false,
     undo: false,
+    done: false,
   })
+  assert.equal(parseArgs(['spawn', 'x', '--done']).done, true)
   assert.equal(parseArgs(['setup', '--yes']).yes, true)
   assert.equal(parseArgs(['setup', '--undo']).undo, true)
   assert.equal(parseArgs(['watch', '--since', 'start']).since, 'start')
