@@ -64,6 +64,25 @@ test('the example plugin, as the page writes it, adds and shows the agent\'s eve
 
 const REPO = join(ROOT, '..')
 
+test('the first block of the README, put in a config, reads clean and shows', () => {
+  const page = readFileSync(join(REPO, 'README.md'), 'utf8')
+  const section = page.slice(page.indexOf('## Your first block'))
+  const toml = /```toml\n([\s\S]*?)```/.exec(section)?.[1]
+  assert.ok(toml !== undefined, 'a toml block under "Your first block"')
+  const name = /^name = "([^"]+)"/m.exec(toml)?.[1] ?? ''
+  const key = /^key = "([^"]+)"/m.exec(toml)?.[1] ?? ''
+  assert.ok(section.slice(0, section.indexOf('\n## ', 3)).includes(`\`${key}\``), `the section says to press ${key}`)
+  const config = join(dir, 'first.toml')
+  writeFileSync(config, toml)
+  const env3 = { ...env, TMUX_WORKSPACE_CONFIG: config, XDG_STATE_HOME: join(dir, 'first-state') }
+  assert.equal(execFileSync(CLI, ['check'], { env: env3, encoding: 'utf8' }).trim(), `${config}: 1 block, ${name}`)
+  t('-f', '/dev/null', 'new-session', '-d', '-s', 'first', '-x', '120', '-y', '30', 'sleep 600')
+  const main = t('display-message', '-p', '-t', 'first', '#{pane_id}').trim()
+  execFileSync(CLI, ['attach', '--main', main], { env: env3 })
+  execFileSync(CLI, ['show', name, '--main', main], { env: env3 })
+  assert.match(t('list-panes', '-t', main, '-F', '#{@ws-block}'), new RegExp(`^${name}$`, 'm'))
+})
+
 /** The lines of a page's ```sh blocks that are tmux-workspace's commands or install.sh, its comments cut. */
 function commands(page: string): string[] {
   const out: string[] = []
@@ -76,7 +95,7 @@ function commands(page: string): string[] {
   return out
 }
 
-test('every tmux-workspace command start.md and troubleshooting.md show runs, in a home of its own', () => {
+test('every tmux-workspace command the README, start.md and troubleshooting.md show runs, in a home of its own', () => {
   const home = join(dir, 'start-home')
   mkdirSync(join(home, '.codex'), { recursive: true })
   const env2 = { ...env, HOME: home, CODEX_HOME: join(home, '.codex'), XDG_STATE_HOME: join(home, '.local', 'state'), XDG_CONFIG_HOME: join(home, '.config') }
@@ -89,7 +108,7 @@ test('every tmux-workspace command start.md and troubleshooting.md show runs, in
     writeFileSync(join(mods, name, 'workspace.toml'), `[plugin]\nname = "${name}"\n`)
   }
   const ran: string[] = []
-  for (const page of ['start.md', 'troubleshooting.md']) {
+  for (const page of ['../../README.md', 'start.md', 'troubleshooting.md']) {
     for (const line of commands(readFileSync(join(ROOT, 'docs', page), 'utf8'))) {
       const words = line.replaceAll('~/Projects/tmux-workspace', REPO).replaceAll('~/Projects/claude-mods', mods).split(/\s+/)
       const [cmd, ...args] = words[0] === './install.sh' ? ['sh', join(REPO, 'install.sh'), ...words.slice(1)] : [CLI, ...words.slice(1)]

@@ -27,7 +27,7 @@ export const check: Handler = () => {
   const head =
     config.blocks.length === 0
       ? `${path}: no blocks: add a plugin with \`tmux-workspace plugin add <folder>\``
-      : `${path}: ${config.blocks.length} blocks, ${config.blocks.map(b => b.name).join(', ')}`
+      : `${path}: ${config.blocks.length} block${config.blocks.length === 1 ? '' : 's'}, ${config.blocks.map(b => b.name).join(', ')}`
   return warnings.length === 0 ? head : [head, 'left out:', ...warnings.map(w => `  ${w}`)].join('\n')
 }
 
