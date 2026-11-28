@@ -1,12 +1,14 @@
 // The Claude Code adapter (docs/adapters.md), loaded as this plugin's mod:
 // attaches Claude Code's tmux pane when a session starts, detaches when it
-// ends, writes the plan file from Claude's task tools, and answers /ws.
+// ends, writes the plan file from Claude's task tools, hands over the work of
+// .agents Claude reads or edits, and answers /ws.
 // Everything in tmux is done by the tmux-workspace command.
 
 import type { EngineInterface, Register } from 'claude-code'
 
 import { applyCall, isFresh } from './plan'
 import type { PlanItem } from './plan'
+import { workOf } from './work'
 
 type $T = EngineInterface
 
@@ -15,6 +17,9 @@ const USAGE = '/ws opens the menu; /ws <block> shows or hides a block; /ws layou
 // The agent's plan this session, as the task tools built it. A hot reload
 // starts it over; the next task call writes the whole of it again.
 let plan: PlanItem[] = []
+
+// The work of .agents last handed over, so a run of reads in it hands it once.
+let lastWork = ''
 
 /** The session's plan file, in this mod's data folder. */
 async function planFile($: $T): Promise<string> {
@@ -83,6 +88,25 @@ export const register: Register = on => {
       }
     } catch {
       // The plan block shows the last plan it could read.
+    }
+    return result
+  })
+
+  // The agents-map block shows the work the agent is busy with: the one whose
+  // files in .agents it read or changed last.
+  on('classic.PostToolUse', { tool_name: /^(Read|Edit|Write|MultiEdit|NotebookEdit)$/ }, async ($, e, next) => {
+    const result = await next(e)
+    try {
+      const work = workOf(e.tool_input)
+      if (work !== undefined && work !== lastWork) {
+        const pane = await tmuxPane($)
+        if (pane !== '') {
+          const res = await ws($, ['set', '--main', pane, '--set', `work=${work}`])
+          if (res.exitCode === 0) lastWork = work
+        }
+      }
+    } catch {
+      // The block goes by the branch then.
     }
     return result
   })

@@ -101,3 +101,17 @@ test("the agent's plan goes to a file the plan block follows; a new plan shows t
     ['set', '--main', '%7', '--set', `plan=${file}`],
   ])
 })
+
+test('reading or editing a file of a work in .agents hands the work over, once while it stays the same', async ($, on) => {
+  const { runs } = engine(on)
+  const call = (tool: string, path: string, n: number) =>
+    $.classic.PostToolUse({ tool_name: tool, tool_input: { file_path: path }, tool_response: {}, tool_use_id: `w-${n}` })
+  await call('Read', '/r/.agents/initializers/06-wrappers/plan.md', 1)
+  await call('Edit', '/r/.agents/initializers/general-plan.md', 2)
+  await call('Read', '/r/src/main.ts', 3)
+  await call('Write', '/r/.agents/agents-map/02-parser/plan.md', 4)
+  expect(cli(runs)).toEqual([
+    ['set', '--main', '%7', '--set', 'work=/r/.agents/initializers'],
+    ['set', '--main', '%7', '--set', 'work=/r/.agents/agents-map'],
+  ])
+})
