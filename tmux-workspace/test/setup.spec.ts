@@ -27,7 +27,8 @@ function home(): { env: NodeJS.ProcessEnv; tmuxConf: string; codexHooks: string;
   for (const name of ['claude', 'codex']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name}-ran $*"\n`, { mode: 0o755 })
   const tools = ['tmux', 'node'].map(n => dirname(execFileSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).trim()))
   writeFileSync(join(h, '.zshrc'), 'export EDITOR=vim\n')
-  const env = { HOME: h, SHELL: '/bin/zsh', PATH: [bin, ...tools, '/usr/bin', '/bin'].join(':'), XDG_STATE_HOME: join(h, '.local', 'state'), XDG_CONFIG_HOME: join(h, '.config'), CODEX_HOME: join(h, '.codex') }
+  // A tmux server of its own: setup's doctor and --undo's unbind must never reach the workspace's own (socket tmux-workspace), the person's.
+  const env = { TMUX_WORKSPACE_SOCKET: `ws-setup-${process.pid}`, HOME: h, SHELL: '/bin/zsh', PATH: [bin, ...tools, '/usr/bin', '/bin'].join(':'), XDG_STATE_HOME: join(h, '.local', 'state'), XDG_CONFIG_HOME: join(h, '.config'), CODEX_HOME: join(h, '.codex') }
   return { env, tmuxConf, codexHooks, agyHooks: join(h, '.gemini', 'config', 'hooks.json'), link: join(h, '.local', 'bin', 'tmux-workspace') }
 }
 
@@ -145,8 +146,18 @@ test('install.sh from the clone sets up with --yes, and --undo takes it away', (
   const out = execFileSync('sh', [script, '--yes'], { env: h.env, encoding: 'utf8' })
   assert.match(out, /tmux-workspace/)
   assert.equal(readlinkSync(h.link), CLI)
-  execFileSync('sh', [script, '--undo'], { env: h.env, encoding: 'utf8' })
-  assert.equal(existsSync(h.link), false)
+  // --undo unbinds the server its environment names, and no other.
+  const sock = h.env.TMUX_WORKSPACE_SOCKET ?? ''
+  const tmux = (...args: string[]) => execFileSync('tmux', ['-L', sock, '-f', '/dev/null', ...args], { encoding: 'utf8' })
+  tmux('new-session', '-d', '-s', 'setup', 'sleep 60')
+  try {
+    tmux('set-option', '-g', '@ws-cli', CLI)
+    execFileSync('sh', [script, '--undo'], { env: h.env, encoding: 'utf8' })
+    assert.equal(existsSync(h.link), false)
+    assert.equal(tmux('show-options', '-g', '-v', '-q', '@ws-cli').trim(), '', "the server of the test's own socket is unbound")
+  } finally {
+    tmux('kill-server')
+  }
 })
 
 test('the functions in shell.sh hand the agent to launch, in zsh and in bash: a plain subcommand runs as it is', async () => {

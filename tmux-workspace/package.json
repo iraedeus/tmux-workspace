@@ -2,6 +2,6 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "env -u TMUX node --experimental-strip-types --no-warnings --test test/*.spec.ts"
+    "test": "env -u TMUX TMUX_WORKSPACE_SOCKET=\"${TMUX_WORKSPACE_SOCKET:-ws-test-none-$$}\" node --experimental-strip-types --no-warnings --test test/*.spec.ts"
   }
 }
