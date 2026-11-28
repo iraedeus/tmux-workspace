@@ -1,0 +1,299 @@
+// The graph in terminal cells: vertically for the docked panel (a level a row,
+// parallel nodes side by side), horizontally for the floating one (a level a
+// column, parallel nodes one under the other). Edges between neighbouring
+// levels are drawn with box-drawing characters; an edge that skips levels is
+// told after the node's title. Pure; colours are the terminal's own.
+
+import type { Graph, Node, State } from './graph.ts'
+
+export type Style = 'plain' | 'ok' | 'run' | 'ready' | 'wait' | 'cancel' | 'dim' | 'faint' | 'line' | 'bold' | 'label' | 'accent' | 'warn'
+
+const SGR: Record<Style, string> = {
+  plain: '0',
+  ok: '0;32',
+  run: '0;1;33',
+  ready: '0;1',
+  wait: '0;90',
+  cancel: '0;90;9',
+  dim: '0;2',
+  faint: '0;90',
+  line: '0;90',
+  bold: '0;1',
+  label: '0;1;2',
+  accent: '0;1;34',
+  warn: '0;31',
+}
+
+type Cell = { ch: string; style: Style; sel: boolean }
+
+/** A grid of cells, each a character in a style; text past the edge is cut. */
+export class Canvas {
+  readonly width: number
+  readonly rows: Cell[][]
+
+  constructor(width: number, height = 0) {
+    this.width = Math.max(0, width)
+    this.rows = []
+    for (let y = 0; y < height; y++) this.addRow()
+  }
+
+  get height(): number {
+    return this.rows.length
+  }
+
+  addRow(): number {
+    this.rows.push(Array.from({ length: this.width }, () => ({ ch: ' ', style: 'plain' as Style, sel: false })))
+    return this.rows.length - 1
+  }
+
+  put(x: number, y: number, text: string, style: Style = 'plain'): void {
+    while (y >= this.rows.length) this.addRow()
+    const row = this.rows[y] ?? []
+    let at = x
+    for (const ch of text) {
+      if (at >= this.width) break
+      if (at >= 0) row[at] = { ch, style, sel: row[at]?.sel ?? false }
+      at++
+    }
+  }
+
+  /** Marks cells `x0` to `x1` of row `y` as selected: shown in reverse. */
+  mark(y: number, x0: number, x1: number): void {
+    const row = this.rows[y]
+    if (row === undefined) return
+    for (let x = Math.max(0, x0); x < Math.min(this.width, x1); x++) {
+      const cell = row[x]
+      if (cell !== undefined) cell.sel = true
+    }
+  }
+
+  /** Copies `other` in at `x`, `y`, as much as fits. */
+  blit(other: Canvas, x: number, y: number): void {
+    other.rows.forEach((row, dy) => {
+      while (y + dy >= this.rows.length) this.addRow()
+      const to = this.rows[y + dy] ?? []
+      row.forEach((cell, dx) => {
+        if (x + dx >= 0 && x + dx < this.width) to[x + dx] = { ...cell }
+      })
+    })
+  }
+
+  /** The rows as text, with SGR colours when `color`. */
+  lines(color: boolean): string[] {
+    return this.rows.map(row => {
+      if (!color) return row.map(c => c.ch).join('')
+      let out = ''
+      let last = ''
+      for (const c of row) {
+        const sgr = `${SGR[c.style]}${c.sel ? ';7' : ''}`
+        if (sgr !== last) out += `\x1b[${sgr}m`
+        last = sgr
+        out += c.ch
+      }
+      return `${out}\x1b[0m`
+    })
+  }
+}
+
+/** Text cut to `max` characters, the last one an ellipsis when cut. */
+export function cut(s: string, max: number): string {
+  const chars = Array.from(s)
+  if (max <= 0) return ''
+  return chars.length <= max ? s : `${chars.slice(0, max - 1).join('')}…`
+}
+
+export const GLYPH: Record<State, string> = { done: '✓', in_progress: '●', ready: '◌', waiting: '○', cancelled: '✗' }
+
+const GLYPH_STYLE: Record<State, Style> = { done: 'ok', in_progress: 'run', ready: 'ready', waiting: 'wait', cancelled: 'cancel' }
+
+const TITLE_STYLE: Record<State, Style> = { done: 'dim', in_progress: 'bold', ready: 'plain', waiting: 'plain', cancelled: 'faint' }
+
+/** Where a node was drawn: its row, first cell and width. */
+export type Place = { x: number; y: number; w: number }
+
+export type Drawing = { canvas: Canvas; at: Map<string, Place> }
+
+type Dirs = { up?: boolean; down?: boolean; left?: boolean; right?: boolean }
+
+/** The box-drawing character that joins the given directions. */
+function boxChar(d: Dirs): string {
+  const key = `${d.up ? 'u' : ''}${d.down ? 'd' : ''}${d.left ? 'l' : ''}${d.right ? 'r' : ''}`
+  const chars: Record<string, string> = {
+    ud: '│',
+    lr: '─',
+    ur: '└',
+    ul: '┘',
+    dr: '┌',
+    dl: '┐',
+    udr: '├',
+    udl: '┤',
+    dlr: '┬',
+    ulr: '┴',
+    udlr: '┼',
+    u: '╵',
+    d: '╷',
+    l: '─',
+    r: '─',
+  }
+  return chars[key] ?? ' '
+}
+
+function layerName(n: number): string {
+  return `слой ${n}`
+}
+
+export type VerticalOptions = {
+  /** Shown at the right of a node alone on its row: a commit, say. */
+  meta?: (n: Node) => string | undefined
+  /** Leaves out the rows that are a single │. */
+  compact?: boolean
+}
+
+/**
+ * The graph a level a row, `width` wide. Parallel nodes share the row, each in
+ * an equal slot; a row of edges joins neighbouring levels; a rule `┄ слой N`
+ * opens each layer and stands for the edges into it.
+ */
+export function drawVertical(g: Graph, width: number, opts: VerticalOptions = {}): Drawing {
+  const canvas = new Canvas(width)
+  const at = new Map<string, Place>()
+  const hasLayers = g.nodes.some(n => n.layer !== undefined)
+  const levelOf = new Map(g.nodes.map(n => [n.id, n.level]))
+  let prevX = new Map<string, number>()
+
+  g.levels.forEach((level, li) => {
+    const prev = g.levels[li - 1]
+    const layer = level[0]?.layer
+    const opensLayer = hasLayers && layer !== undefined && (prev === undefined || prev[0]?.layer !== layer)
+    const slot = Math.max(1, Math.floor(width / level.length))
+    const xs = new Map(level.map((n, i) => [n.id, i * slot]))
+
+    if (opensLayer) {
+      const y = canvas.addRow()
+      canvas.put(0, y, '┄'.repeat(width), 'faint')
+      canvas.put(1, y, ` ${layerName(layer)} `, 'dim')
+    } else if (prev !== undefined) {
+      const dirs = new Map<number, Dirs>()
+      const dir = (x: number) => dirs.get(x) ?? (dirs.set(x, {}), dirs.get(x) ?? {})
+      for (const n of level) {
+        const cx = xs.get(n.id) ?? 0
+        for (const p of n.parents) {
+          const px = prevX.get(p)
+          if (px === undefined || levelOf.get(p) !== n.level - 1) continue
+          dir(px).up = true
+          dir(cx).down = true
+          if (px !== cx) {
+            const [a, b] = px < cx ? [px, cx] : [cx, px]
+            dir(a).right = true
+            dir(b).left = true
+            for (let x = a + 1; x < b; x++) {
+              dir(x).left = true
+              dir(x).right = true
+            }
+          }
+        }
+      }
+      const straight = [...dirs.values()].every(d => !d.left && !d.right)
+      if (dirs.size > 0 && !(opts.compact === true && straight)) {
+        const y = canvas.addRow()
+        for (const [x, d] of dirs) canvas.put(x, y, boxChar(d), 'line')
+      }
+    }
+
+    const y = canvas.addRow()
+    for (const n of level) {
+      const x = xs.get(n.id) ?? 0
+      const meta = level.length === 1 ? opts.meta?.(n) : undefined
+      const room = (level.length === 1 ? width : slot - 1) - (meta === undefined ? 0 : meta.length + 2)
+      const far = n.parents.filter(p => (levelOf.get(p) ?? 0) < n.level - 1 && !(opensLayer && levelOf.get(p) === n.level - 1))
+      const head = `${GLYPH[n.state]} ${n.id} `
+      const title = cut(`${n.title}${far.length === 0 ? '' : ` ← ${far.join(', ')}`}`, room - head.length)
+      canvas.put(x, y, GLYPH[n.state], GLYPH_STYLE[n.state])
+      canvas.put(x + 2, y, n.id, n.state === 'done' ? 'dim' : 'bold')
+      canvas.put(x + head.length, y, title, TITLE_STYLE[n.state])
+      if (meta !== undefined) canvas.put(width - meta.length, y, meta, 'faint')
+      at.set(n.id, { x, y, w: level.length === 1 ? width : slot })
+    }
+    prevX = xs
+  })
+  return { canvas, at }
+}
+
+/**
+ * The graph a level a column: each node its glyph and id, parallel nodes one
+ * under the other. Straight edges are ` ─▶ `; forks and joins take a bus,
+ * ` ─┬─▶ `. With layers, a row above names each layer over its first column.
+ */
+export function drawHorizontal(g: Graph): Drawing {
+  const hasLayers = g.nodes.some(n => n.layer !== undefined)
+  const top = hasLayers ? 1 : 0
+  const label = (n: Node) => `${GLYPH[n.state]} ${n.id}`
+  const widths = g.levels.map(l => Math.max(...l.map(n => Array.from(label(n)).length)))
+  const levelOf = new Map(g.nodes.map(n => [n.id, n.level]))
+  const rowOf = new Map<string, number>()
+  for (const l of g.levels) l.forEach((n, r) => rowOf.set(n.id, r))
+
+  // The edges between each level and the next, and whether they need a bus.
+  const edges = g.levels.map((l, li) =>
+    (g.levels[li + 1] ?? []).flatMap(c => c.parents.filter(p => levelOf.get(p) === li).map(p => ({ from: rowOf.get(p) ?? 0, to: rowOf.get(c.id) ?? 0 }))),
+  )
+  const gap = (li: number) => ((edges[li] ?? []).every(e => e.from === e.to) ? 4 : 6)
+  const xs: number[] = []
+  let x = 0
+  g.levels.forEach((_, li) => {
+    xs.push(x)
+    x += (widths[li] ?? 0) + gap(li)
+  })
+  const labelEnds = g.levels.map((l, li) => (xs[li] ?? 0) + (hasLayers ? layerName(l[0]?.layer ?? 0).length : 0))
+  const width = Math.max(0, x - gap(g.levels.length - 1), ...labelEnds)
+  const height = top + Math.max(0, ...g.levels.map(l => l.length))
+  const canvas = new Canvas(width, height)
+  const at = new Map<string, Place>()
+
+  g.levels.forEach((level, li) => {
+    const x0 = xs[li] ?? 0
+    const layer = level[0]?.layer
+    if (hasLayers && layer !== undefined && g.levels[li - 1]?.[0]?.layer !== layer) canvas.put(x0, 0, layerName(layer), 'faint')
+    level.forEach((n, r) => {
+      canvas.put(x0, top + r, GLYPH[n.state], GLYPH_STYLE[n.state])
+      canvas.put(x0 + 2, top + r, n.id, n.state === 'done' ? 'dim' : 'bold')
+      at.set(n.id, { x: x0, y: top + r, w: Array.from(label(n)).length })
+    })
+
+    const es = edges[li] ?? []
+    if (es.length === 0) return
+    const end = x0 + (widths[li] ?? 0)
+    if (gap(li) === 4) {
+      for (const e of es) {
+        const w = Array.from(label(level[e.from] as Node)).length
+        canvas.put(x0 + w, top + e.from, ` ${'─'.repeat(end - x0 - w + 1)}▶`, 'line')
+      }
+      return
+    }
+    const bus = end + 2
+    const dirs = new Map<number, Dirs>()
+    const dir = (r: number) => dirs.get(r) ?? (dirs.set(r, {}), dirs.get(r) ?? {})
+    for (const e of es) {
+      dir(e.from).left = true
+      dir(e.to).right = true
+      const [a, b] = e.from < e.to ? [e.from, e.to] : [e.to, e.from]
+      if (a !== b) {
+        dir(a).down = true
+        dir(b).up = true
+        for (let r = a + 1; r < b; r++) {
+          dir(r).up = true
+          dir(r).down = true
+        }
+      }
+    }
+    for (const [r, d] of dirs) {
+      if (d.left) {
+        const w = Array.from(label(level[r] as Node)).length
+        canvas.put(x0 + w, top + r, ` ${'─'.repeat(bus - x0 - w - 1)}`, 'line')
+      }
+      canvas.put(bus, top + r, boxChar(d), 'line')
+      if (d.right) canvas.put(bus + 1, top + r, '─▶', 'line')
+    }
+  })
+  return { canvas, at }
+}
