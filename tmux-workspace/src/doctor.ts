@@ -5,7 +5,7 @@
 
 import { execFileSync } from 'node:child_process'
 
-import { CLI, version } from './kit.ts'
+import { CLI, onPath, version } from './kit.ts'
 import type { Adapter, DoctorLine } from './kit.ts'
 import { loadConfig } from './load.ts'
 import { isSupported } from './tmux.ts'
@@ -24,12 +24,25 @@ export type Facts = {
   plugins: { name: string; version?: string; source: string; root: string }[]
   /** What each adapter found, by its name (its doctor.gather's). */
   agents: Record<string, unknown>
+  /** The version of each agent on PATH whose adapter says what it is checked with, by the adapter's name. */
+  agentVersions: Record<string, string>
 }
 
 /** tmux's version line, or null when there is no tmux. */
 function tmuxVersion(env: NodeJS.ProcessEnv): string | null {
   try {
     return execFileSync('tmux', ['-V'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return null
+  }
+}
+
+/** The version an agent's `--version` names (its first x.y.z), or null: none on PATH, no answer in 2 s. */
+function agentVersion(command: string, env: NodeJS.ProcessEnv): string | null {
+  if (!onPath(command, env)) return null
+  try {
+    const out = execFileSync(command, ['--version'], { env, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
+    return /\d+\.\d+\.\d+/.exec(out)?.[0] ?? null
   } catch {
     return null
   }
@@ -68,7 +81,16 @@ export function gatherFacts(env: NodeJS.ProcessEnv, t: Tmux, adapters: readonly 
     config,
     plugins,
     agents: Object.fromEntries(adapters.map(a => [a.name, a.doctor.gather(env)])),
+    agentVersions: Object.fromEntries(adapters.flatMap(a => {
+      const v = a.testedWith === undefined ? null : agentVersion(a.command, env)
+      return v === null ? [] : [[a.name, v]]
+    })),
   }
+}
+
+/** A version's major.minor: what is checked with an agent holds for its patches. */
+function minorOf(v: string): string {
+  return v.split('.').slice(0, 2).join('.')
 }
 
 /** Node 22.6 runs TypeScript with --experimental-strip-types. */
@@ -98,7 +120,13 @@ export function diagnose(f: Facts, adapters: readonly Adapter[]): DoctorLine[] {
   if (f.plugins.length === 0) out.push({ mark: 'warn', text: 'no plugins: no block comes with tmux-workspace', fix: 'tmux-workspace plugin add <folder>, or install one in Claude Code' })
   for (const p of f.plugins) out.push({ mark: 'ok', text: `plugin ${p.name}${p.version === undefined ? '' : ` ${p.version}`} (${p.source}): ${p.root}` })
 
-  for (const a of adapters) if (a.name in f.agents) out.push(...a.doctor.lines(f.agents[a.name], { version: f.version, cli: f.cli }))
+  for (const a of adapters) {
+    if (a.name in f.agents) out.push(...a.doctor.lines(f.agents[a.name], { version: f.version, cli: f.cli }))
+    const v = f.agentVersions[a.name]
+    if (v !== undefined && a.testedWith !== undefined && minorOf(v) !== minorOf(a.testedWith)) {
+      out.push({ mark: 'warn', text: `${a.label} ${v}: tmux-workspace is checked with ${a.testedWith}, and may not follow all it does` })
+    }
+  }
   return out
 }
 

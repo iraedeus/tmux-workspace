@@ -62,6 +62,11 @@ export type Adapter<Facts = unknown> = {
   label: string
   /** The agent's command: looked for on PATH, a function in shell.sh, `launch <command>`. */
   command: string
+  /**
+   * The agent's version tmux-workspace is checked with (test/live-checks.md):
+   * doctor warns about another major or minor version of it.
+   */
+  testedWith?: string
   /** Whether the agent is on this machine: on PATH, or its own folder there. */
   isPresent(env: NodeJS.ProcessEnv): boolean
   /** Whether the agent's command line `args` is no session (`codex exec`, `claude -p`): launch runs it as it is. */

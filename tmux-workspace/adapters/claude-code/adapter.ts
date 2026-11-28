@@ -25,6 +25,7 @@ export const claudeCode: Adapter<ClaudeFacts> = {
   name: 'claude-code',
   label: 'Claude Code',
   command: 'claude',
+  testedWith: '2.1.332',
   isPresent: env => onPath('claude', env),
   isNoSession: args => args.includes('-p') || args.includes('--print') || NO_SESSION.includes(args[0] ?? ''),
   // Claude Code draws in 256 colours inside tmux unless told it has true colour.

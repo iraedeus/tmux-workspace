@@ -31,6 +31,7 @@ function good(): Facts & { agents: Agents } {
     server: { socket: '/tmp/tmux-1000/default', boundCli: CLI },
     config: { path: '/home/me/.config/tmux-workspace/config.toml', blocks: ['git-map', 'agents-map'], warnings: [] },
     plugins: [{ name: 'git-map', version: '0.3.0', source: 'registry', root: '/p/git-map' }],
+    agentVersions: {},
     agents: {
       'claude-code': { onPath: true, installed: '0.4.0' },
       codex: { present: true, hooksPath: '/home/me/.codex/hooks.json', hook: CODEX_HOOK, hooks: [`'${CODEX_HOOK}'`], log: ['2026-11-28T10:00:00.000Z SessionStart pane %3 by env -> attach 40ms'] },
@@ -175,4 +176,20 @@ test('Claude Code with an older tmux-workspace than this copy says to update it'
   assert.match(old?.fix ?? '', /\/plugin update tmux-workspace@tmux-workspace/)
   const elsewhere = find(agent('claude-code', { onPath: true, installed: '0.1.0', id: 'tmux-workspace@elsewhere' }, true), /Claude Code/)
   assert.match(elsewhere?.fix ?? '', /\/plugin update tmux-workspace@elsewhere/)
+})
+
+test("an agent at another minor version than tmux-workspace is checked with is a warning; another patch is not", () => {
+  const tested = (name: string) => ADAPTERS.find(a => a.name === name)?.testedWith ?? ''
+  const [major, minor, patch] = tested('codex').split('.').map(Number)
+  const at = (v: string) => diagnose({ ...good(), agentVersions: { codex: v } }).filter(l => /checked with/.test(l.text))
+  assert.deepEqual(at(`${major}.${minor}.${(patch ?? 0) + 1}`), [])
+  const other = at(`${major}.${(minor ?? 0) + 1}.0`)
+  assert.equal(other.length, 1)
+  assert.equal(other[0]?.mark, 'warn')
+  assert.equal(other[0]?.text, `Codex ${major}.${(minor ?? 0) + 1}.0: tmux-workspace is checked with ${tested('codex')}, and may not follow all it does`)
+  assert.deepEqual(diagnose(good()).filter(l => /checked with/.test(l.text)), [], 'no version known: no line')
+})
+
+test('every adapter says which version of its agent it is checked with', () => {
+  for (const a of ADAPTERS) assert.match(a.testedWith ?? '', /^\d+\.\d+\.\d+$/, a.name)
 })

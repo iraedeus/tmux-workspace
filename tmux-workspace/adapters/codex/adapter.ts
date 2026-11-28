@@ -26,6 +26,7 @@ export const codex: Adapter<CodexFacts> = {
   name: 'codex',
   label: 'Codex',
   command: 'codex',
+  testedWith: '0.172.0',
   isPresent,
   isNoSession: args => NO_SESSION.includes(args[0] ?? ''),
   install: env => installCodex(env),

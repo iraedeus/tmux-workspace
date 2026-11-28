@@ -22,6 +22,7 @@ export const antigravity: Adapter<AgyFacts> = {
   name: 'antigravity',
   label: 'Antigravity',
   command: 'agy',
+  testedWith: '1.5.19',
   isPresent,
   isNoSession: args => args.includes('-p') || args.includes('--print') || NO_SESSION.includes(args[0] ?? ''),
   install: env => installAntigravity(env),
