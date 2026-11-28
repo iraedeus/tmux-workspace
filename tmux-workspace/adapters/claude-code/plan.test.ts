@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { applyCall, isFresh } from '../hooks/plan'
-import type { PlanItem } from '../hooks/plan'
+import { applyCall, isFresh } from './plan'
+import type { PlanItem } from './plan'
 
 const todos = [
   { content: 'Read the config', status: 'completed', activeForm: 'Reading the config' },

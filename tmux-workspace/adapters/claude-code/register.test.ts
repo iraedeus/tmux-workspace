@@ -47,10 +47,10 @@ test('a session in tmux marks its pane and binds; its end hides the blocks', asy
   const { runs } = engine(on)
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(cli(runs)).toEqual([['attach', '--main', '%7']])
+  expect(cli(runs)).toEqual([['attach', '--main', '%7', '--agent', 'claude-code']])
   await $.session.end({ reason: 'other', sessionId: 's1', resume: { id: 's1' } })
   expect(cli(runs)).toEqual([
-    ['attach', '--main', '%7'],
+    ['attach', '--main', '%7', '--agent', 'claude-code'],
     ['detach', '--main', '%7'],
   ])
 })

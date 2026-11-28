@@ -1,6 +1,7 @@
-// The Claude Code side of tmux-workspace: marks Claude Code's tmux pane and
-// binds the workspace when a session starts, hides the blocks when it ends,
-// and answers /ws. Everything in tmux is done by the tmux-workspace command.
+// The Claude Code adapter (docs/adapters.md), loaded as this plugin's mod:
+// attaches Claude Code's tmux pane when a session starts, detaches when it
+// ends, writes the plan file from Claude's task tools, and answers /ws.
+// Everything in tmux is done by the tmux-workspace command.
 
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -45,7 +46,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'ws', description: USAGE, argumentHint: '[block|layout <name>|layouts|save|restore|list]' })
     const pane = await tmuxPane($)
     if (pane !== '') {
-      void ws($, ['attach', '--main', pane])
+      void ws($, ['attach', '--main', pane, '--agent', 'claude-code'])
         .then(res => {
           if (res.exitCode !== 0) $.ui.toast(res.stderr.trim() || 'tmux-workspace did not start')
         })

@@ -1,1 +1,1 @@
-{ "modules": ["./register.ts"] }
+{ "modules": ["../adapters/claude-code/register.ts"] }
