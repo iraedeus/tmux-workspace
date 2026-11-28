@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { canonicalEvent, ConfigError, isEventName, ROOT, stateDir, userConfigPath } from './config.ts'
+import { canonicalEvent, CLAUDE_PLUGIN, ConfigError, isEventName, ROOT, stateDir, userConfigPath } from './config.ts'
 import type { Config } from './config.ts'
 import { diagnose, gatherFacts, renderDoctor, version } from './doctor.ts'
 import { appendRecord, EVENTS_VERSION, eventsPath, watchEvents } from './events.ts'
@@ -262,7 +262,7 @@ function layoutFile(name: string): string {
 /** `adapter install|remove <name>`: an adapter that is installed into its agent's own config. */
 function adapterCommand(rest: readonly string[]): string {
   const [verb, name] = rest
-  if (name === 'claude-code') return "Claude Code's adapter is this plugin's mod: /plugin install tmux-workspace@claude-mods in Claude Code"
+  if (name === 'claude-code') return `Claude Code's adapter is this plugin's mod: /plugin install ${CLAUDE_PLUGIN} in Claude Code`
   const adapters: Record<string, { install: () => string; remove: () => string }> = {
     codex: { install: () => installCodex(), remove: () => removeCodex() },
     antigravity: { install: () => installAntigravity(), remove: () => removeAntigravity() },

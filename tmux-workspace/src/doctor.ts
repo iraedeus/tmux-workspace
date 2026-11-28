@@ -12,7 +12,7 @@ import { hooksPath as agyHooksPath, readHooks as readAgyHooks } from '../adapter
 import { ourCommands as codexCommands } from '../adapters/codex/codex.ts'
 import { hooksPath as codexHooksPath, readHooks as readCodexHooks } from '../adapters/codex/install.ts'
 import { stateDirOf } from '../adapters/lib/hookIo.ts'
-import { ROOT } from './config.ts'
+import { CLAUDE_PLUGIN, ROOT } from './config.ts'
 import { loadConfig } from './load.ts'
 import { isSupported } from './workspace.ts'
 import type { Tmux } from './workspace.ts'
@@ -39,7 +39,8 @@ export type Facts = {
   config: { path: string; blocks: string[]; warnings: string[] } | { error: string }
   plugins: { name: string; version?: string; source: string; root: string }[]
   /** Claude Code on PATH, and the tmux-workspace plugin's version when installed. */
-  claude: { onPath: boolean; installed?: string }
+  /** `installed`: the version Claude Code has, `id` the plugin as it has it (`tmux-workspace@<marketplace>`). */
+  claude: { onPath: boolean; installed?: string; id?: string }
   codex: AgentFacts
   agy: AgentFacts
 }
@@ -107,9 +108,13 @@ export function gatherFacts(env: NodeJS.ProcessEnv, t: Tmux): Facts {
     config = { error: err instanceof Error ? err.message : String(err) }
   }
   let installed: string | undefined
+  let id: string | undefined
   try {
     const doc = JSON.parse(readFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), 'utf8')) as { plugins?: Record<string, { version?: string }[]> }
-    installed = doc.plugins?.['tmux-workspace@claude-mods']?.[0]?.version
+    // From whichever marketplace it came: the one this repository is, a fork's, an older name.
+    const found = Object.entries(doc.plugins ?? {}).find(([key]) => key.startsWith('tmux-workspace@'))
+    installed = found?.[1]?.[0]?.version
+    if (installed !== undefined) id = found?.[0]
   } catch {
     // Not installed in Claude Code.
   }
@@ -123,7 +128,7 @@ export function gatherFacts(env: NodeJS.ProcessEnv, t: Tmux): Facts {
     server,
     config,
     plugins,
-    claude: { onPath: onPath('claude', env), ...(installed === undefined ? {} : { installed }) },
+    claude: { onPath: onPath('claude', env), ...(installed === undefined ? {} : { installed }), ...(id === undefined ? {} : { id }) },
     codex: agent(env, 'codex', env.CODEX_HOME || join(home, '.codex'), codexHooksPath(env), readCodexHooks, codexCommands as (f: never) => string[]),
     agy: agent(env, 'agy', join(home, '.gemini'), agyHooksPath(env), readAgyHooks, agyCommands as (f: never) => string[]),
   }
@@ -190,9 +195,9 @@ export function diagnose(f: Facts): Line[] {
   for (const p of f.plugins) out.push({ mark: 'ok', text: `plugin ${p.name}${p.version === undefined ? '' : ` ${p.version}`} (${p.source}): ${p.root}` })
 
   if (f.claude.installed !== undefined && f.claude.installed !== f.version) {
-    out.push({ mark: 'warn', text: `Claude Code: tmux-workspace ${f.claude.installed} installed, this copy is ${f.version}`, fix: '/plugin update tmux-workspace@claude-mods, at a Claude Code prompt' })
+    out.push({ mark: 'warn', text: `Claude Code: tmux-workspace ${f.claude.installed} installed, this copy is ${f.version}`, fix: `/plugin update ${f.claude.id ?? CLAUDE_PLUGIN}, at a Claude Code prompt` })
   } else if (f.claude.installed !== undefined) out.push({ mark: 'ok', text: `Claude Code: tmux-workspace ${f.claude.installed} installed` })
-  else if (f.claude.onPath) out.push({ mark: 'warn', text: 'Claude Code: the tmux-workspace plugin is not installed', fix: '/plugin install tmux-workspace@claude-mods, at a Claude Code prompt' })
+  else if (f.claude.onPath) out.push({ mark: 'warn', text: 'Claude Code: the tmux-workspace plugin is not installed', fix: `/plugin install ${CLAUDE_PLUGIN}, at a Claude Code prompt` })
   const codex = agentLine(
     'Codex',
     'codex',

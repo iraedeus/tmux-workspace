@@ -132,7 +132,15 @@ test('gatherFacts reads the machine: hooks files, hook logs, the registry, a ser
   const noServer: Tmux = () => {
     throw new Error('no server running on /tmp/tmux-1000/default')
   }
+  // Installed from a marketplace of any name: the plugin is tmux-workspace.
+  mkdirSync(join(home, '.claude', 'plugins'), { recursive: true })
+  writeFileSync(
+    join(home, '.claude', 'plugins', 'installed_plugins.json'),
+    JSON.stringify({ plugins: { 'tmux-workspace-extra@x': [{ version: '9.9.9' }], 'tmux-workspace@elsewhere': [{ version: '0.9.0' }] } }),
+  )
   const f = gatherFacts(env, noServer)
+  assert.equal(f.claude.installed, '0.9.0')
+  assert.equal(f.claude.id, 'tmux-workspace@elsewhere')
   assert.equal(f.server, null)
   assert.equal(f.codex.present, true)
   assert.deepEqual(f.codex.hooks, [`'${CODEX_HOOK}'`])
@@ -148,4 +156,6 @@ test('Claude Code with an older tmux-workspace than this copy says to update it'
   assert.equal(old?.mark, 'warn')
   assert.match(old?.text ?? '', /0\.1\.0.*0\.4\.0/)
   assert.match(old?.fix ?? '', /\/plugin update tmux-workspace@claude-mods/)
+  const elsewhere = find({ ...good(), claude: { onPath: true, installed: '0.1.0', id: 'tmux-workspace@elsewhere' } }, /Claude Code/)
+  assert.match(elsewhere?.fix ?? '', /\/plugin update tmux-workspace@elsewhere/)
 })
