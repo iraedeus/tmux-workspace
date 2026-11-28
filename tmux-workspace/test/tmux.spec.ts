@@ -23,6 +23,7 @@ writeFileSync(
   config,
   `[workspace]
 key = "W"
+defaults = false
 
 [[block]]
 name = "side"

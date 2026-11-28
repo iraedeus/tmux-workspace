@@ -5,7 +5,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { ConfigError, DEFAULT_CONFIG, isEventName, loadConfig, ROOT, userConfigPath } from './config.ts'
+import { ConfigError, isEventName, ROOT, userConfigPath } from './config.ts'
+import { loadConfig } from './load.ts'
 import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
 import { installCodex, removeCodex } from '../adapters/codex/install.ts'
 import { withLock } from './lock.ts'
@@ -92,6 +93,8 @@ options:
 
 export const CLI = join(ROOT, 'cli', 'tmux-workspace')
 const BLOCKS = join(ROOT, 'blocks')
+/** What `init` writes: a short config of examples, over the default one. */
+const INIT_CONFIG = join(ROOT, 'config.init.toml')
 
 function stateDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tmux-workspace')
@@ -228,14 +231,17 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
   if (command === 'adapter') return adapterCommand(rest)
   if (command === 'init') {
     const to = userConfigPath()
-    if (existsSync(to)) return `${to} is there already: nothing copied`
+    if (existsSync(to)) return `${to} is there already: nothing written`
     mkdirSync(dirname(to), { recursive: true })
-    copyFileSync(DEFAULT_CONFIG, to)
-    return `copied the default config to ${to}`
+    copyFileSync(INIT_CONFIG, to)
+    return `wrote ${to}: it goes over the default config, so name only what you change`
   }
-  const { config, path } = loadConfig()
+  const { config, path, warnings } = loadConfig()
   if (command === 'keys') return keysText(config)
-  if (command === 'check') return `${path}: ${config.blocks.length} blocks, ${config.blocks.map(b => b.name).join(', ')}`
+  if (command === 'check') {
+    const head = `${path}: ${config.blocks.length} blocks, ${config.blocks.map(b => b.name).join(', ')}`
+    return warnings.length === 0 ? head : [head, 'left out:', ...warnings.map(w => `  ${w}`)].join('\n')
+  }
   if (command === 'bind') {
     bind(t, config, CLI, path)
     return `prefix ${config.look.key} opens the workspace menu`

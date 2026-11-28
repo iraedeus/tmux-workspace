@@ -1,0 +1,41 @@
+# tmux-workspace: your config. It goes over the default config and the
+# plugins' blocks, so name only what you change. `tmux-workspace check` reads
+# it; `tmux-workspace bind` applies a change. Every setting, with its default:
+# config.default.toml next to the tmux-workspace command, and the README.
+
+# [workspace]
+# key = "W"              # prefix W opens the menu
+# narrow = 110           # below this many columns the strips float; 0 never
+
+# A block's fields, by its name: the rest stay as the plugin has them.
+#
+# [[block]]
+# name = "agents-map"
+# place = "right"        # right | left | top | bottom | float | modal
+
+# A block you do not want:
+#
+# [[block]]
+# name = "bg-log"
+# enabled = false
+
+# Any program is a block of your own: it needs a command.
+#
+# [[block]]
+# name = "lazygit"
+# cmd = "lazygit"
+# key = "l"
+# place = "modal"
+# width = "80%"
+# height = "80%"
+
+# Layouts, if you write any, replace the default ones (the menu's 1 to 9).
+#
+# [[layout]]
+# name = "focus"
+# blocks = []
+
+# To use this file alone, without the default config and the bundled plugins:
+#
+# [workspace]
+# defaults = false

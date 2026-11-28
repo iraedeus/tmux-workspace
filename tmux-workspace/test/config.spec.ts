@@ -33,6 +33,7 @@ test('fills what a block leaves out', () => {
       marginX: 1,
       marginY: 1,
       show: [],
+      order: 100,
     },
   ])
 })
@@ -93,7 +94,6 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
     ['[workspace]\nkey = "Ww"', /\[workspace\]\.key: must be one key/],
     ['[look]\nkey = "W"', /config\.look: is not a setting/],
     ['[[block]]\nname = "a"\ncmd = "x"\nkey = "1"', /\.key: must be one lowercase letter \(digits are the layouts'\)/],
-    ['[[layout]]\nname = "l"\nblocks = ["ghost"]', /\[\[layout\]\] "l"\.blocks: names no block "ghost"/],
     ['[[layout]]\nname = "l"\nblocks = []\n[[layout]]\nname = "l"\nblocks = []', /\[\[layout\]\] "l"\.name: is used by two layouts/],
     ['[[layout]]\nname = "l"', /\[\[layout\]\] "l"\.blocks: is missing/],
     ['[workspace]\nmouse = "yes"', /\[workspace\]\.mouse: must be true or false/],

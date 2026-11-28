@@ -233,9 +233,14 @@ versioned, are in [docs/formats.md](docs/formats.md).
 
 ## Config
 
-`tmux-workspace init` copies the default to `~/.config/tmux-workspace/config.toml`
-(or `$TMUX_WORKSPACE_CONFIG`). After a change, `tmux-workspace check` reads it and
-`tmux-workspace bind` applies it.
+Your config, `~/.config/tmux-workspace/config.toml` (or `$TMUX_WORKSPACE_CONFIG`),
+goes over the plugins' blocks and the default config, so it names only what it
+changes: a `[[block]]` with a block's name changes the fields it names,
+`enabled = false` takes the block out, a new name is a block of your own.
+`tmux-workspace init` writes a short one of examples. After a change,
+`tmux-workspace check` reads it and says what was left out, and
+`tmux-workspace bind` applies it. How plugins bring blocks:
+[docs/plugins.md](docs/plugins.md).
 
 ```toml
 [workspace]
@@ -246,6 +251,7 @@ alt = true               # Alt+Shift+block key, Alt+1…9, Alt+Shift+W/X, Alt+`
 remember = true          # each project's last layout comes back
 narrow = 110             # below this many columns the strips float; 0 never
 start_layout = "git"     # where no layout is remembered
+# defaults = false       # this config alone: no default config, no bundled plugins
 border = "single"        # single | double | heavy | simple
 active = "green"         # terminal colour names: the terminal's own theme
 inactive = "brightblack"
@@ -275,6 +281,8 @@ height = "80%"
 | `anchor` | a floating box's corner: `top-right`, `bottom-right`, `bottom-left`, `top-left`, `centre` | `top-right` |
 | `margin_x`, `margin_y` | cells kept clear from the window's edges | `1`, `1` |
 | `show` | events it shows on by itself (see [Events](#events)) | none |
+| `order` | its place in a strip it shares: lower first | `100` |
+| `enabled` | in your config: `false` takes a plugin's block out | `true` |
 
 bg-log by default: its key and the layouts put it in the right strip; a
 background command the agent starts pops it up floating at the bottom right, and
@@ -283,9 +291,10 @@ with `x` to keep it. Opened before the session's first command, it picks the
 commands up once they start.
 
 In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{agent}` which agent
-it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{blocks}` the
-folder of the bundled blocks, and any value a mod hands over (bg-log hands
-over `{state}`). Values are quoted for the shell.
+it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{root}` the
+folder of the plugin that brought the block, `{blocks}` the folder of the
+bundled blocks, and any value a mod hands over (bg-log hands over `{state}`).
+Values are quoted for the shell.
 
 Colours are terminal colour names (`green`, `brightblack`, `colour111`), so the
 borders take the terminal's theme. tmux panes have no rounded corners; menus do.

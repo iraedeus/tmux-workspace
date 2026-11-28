@@ -2,11 +2,11 @@
 // from TOML and checked, so a typo is an error naming the key and not a block
 // that quietly does nothing.
 
-import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { Plugin } from './plugins.ts'
 import { parseToml } from './toml.ts'
 import type { TomlTable, TomlValue } from './toml.ts'
 
@@ -67,6 +67,12 @@ export type Block = {
   marginX: number
   marginY: number
   show: string[]
+  /** Its place in a strip it shares: lower first, then as the blocks came. */
+  order: number
+  /** The folder of the plugin that brought it, for `{root}`. */
+  root?: string
+  /** The plugin that brought it; none for a block of the config's own. */
+  plugin?: string
 }
 
 export type Look = {
@@ -97,7 +103,7 @@ export type Config = { look: Look; blocks: Block[]; layouts: Layout[] }
 
 export class ConfigError extends Error {}
 
-const LOOK_KEYS = ['key', 'titles', 'mouse', 'alt', 'remember', 'narrow', 'start_layout', 'border', 'active', 'inactive', 'menu_border']
+const LOOK_KEYS = ['key', 'titles', 'mouse', 'alt', 'remember', 'narrow', 'start_layout', 'border', 'active', 'inactive', 'menu_border', 'defaults']
 const BLOCK_KEYS = [
   'name',
   'cmd',
@@ -114,7 +120,10 @@ const BLOCK_KEYS = [
   'margin_x',
   'margin_y',
   'show',
+  'order',
 ]
+/** A config may also turn a plugin's block off. */
+const CONFIG_BLOCK_KEYS = [...BLOCK_KEYS, 'enabled']
 const LAYOUT_KEYS = ['name', 'blocks']
 const MAX_LAYOUTS = 9
 
@@ -173,11 +182,118 @@ function asTable(where: string, v: TomlValue | undefined): TomlTable {
   return v as TomlTable
 }
 
-export function parseConfig(text: string): Config {
-  const doc = parseToml(text)
-  unknownKeys('config', doc, ['workspace', 'block', 'layout'])
-  const ws = asTable('[workspace]', doc.workspace)
-  unknownKeys('[workspace]', ws, LOOK_KEYS)
+/** The name a block or layout goes by: letters, digits, - and _. */
+function checkName(where: string, name: string): void {
+  if (!/^[A-Za-z0-9_-]+$/.test(name)) fail(`${where}.name`, 'may hold letters, digits, - and _ only')
+}
+
+/**
+ * One block from its table, every field filled; `where` names it in errors.
+ * Whether its name and key are free is the caller's to check.
+ */
+export function parseBlock(where: string, t: TomlTable, known: readonly string[] = BLOCK_KEYS): Block {
+  const name = str(`${where}.name`, t.name)
+  unknownKeys(where, t, [...known])
+  checkName(where, name)
+  const key = t.key === undefined ? undefined : str(`${where}.key`, t.key)
+  if (key !== undefined) {
+    if (!/^[a-z]$/.test(key)) fail(`${where}.key`, "must be one lowercase letter (digits are the layouts')")
+    if (MENU_KEYS.includes(key)) fail(`${where}.key`, `is the menu's own (${MENU_KEYS.join(', ')})`)
+  }
+  const showRaw = t.show ?? []
+  const show = (Array.isArray(showRaw) ? showRaw : [showRaw]).map(s => {
+    if (typeof s !== 'string') fail(`${where}.show`, `lists events, as strings (${EVENTS.join(', ')}, or any other)`)
+    if (!isEventName(s)) fail(`${where}.show`, `"${s}" is not an event name: lowercase words joined by dots`)
+    return canonicalEvent(s)
+  })
+  const floatCmd = t.float_cmd === undefined ? undefined : str(`${where}.float_cmd`, t.float_cmd)
+  return {
+    name,
+    cmd: str(`${where}.cmd`, t.cmd),
+    ...(floatCmd === undefined ? {} : { floatCmd }),
+    title: str(`${where}.title`, t.title, name),
+    ...(key === undefined ? {} : { key }),
+    place: oneOf(`${where}.place`, t.place, PLACES, 'right'),
+    ...(t.event_place === undefined ? {} : { eventPlace: oneOf(`${where}.event_place`, t.event_place, PLACES, 'float') }),
+    size: parseSize(`${where}.size`, t.size, '35%'),
+    share: parseSize(`${where}.share`, t.share, '50%'),
+    width: parseSize(`${where}.width`, t.width, '50%'),
+    height: parseSize(`${where}.height`, t.height, '40%'),
+    anchor: oneOf(`${where}.anchor`, t.anchor, ANCHORS, 'top-right'),
+    marginX: count(`${where}.margin_x`, t.margin_x, 1),
+    marginY: count(`${where}.margin_y`, t.margin_y, 1),
+    show,
+    order: count(`${where}.order`, t.order, 100),
+  }
+}
+
+/** A block on its way into the config: its table so far, and who it came from. */
+type Entry = {
+  table: TomlTable
+  plugin?: Plugin
+  /** The layer that gave its key, -1 for a plugin: a later layer's key wins. */
+  keyLayer: number
+}
+
+function blockTables(where: string, v: TomlValue | undefined): TomlTable[] {
+  const raw = v ?? []
+  if (!Array.isArray(raw)) fail(where, 'must be written [[block]]')
+  return raw.map((entry, i) => asTable(`[[block]] ${i + 1}`, entry))
+}
+
+/**
+ * The config in force, built from the plugins' blocks and then the config
+ * layers in order (the default config, then the person's). A layer adds to
+ * `[workspace]`; its `[[block]]` named as a block there already changes only
+ * the fields it names, `enabled = false` takes the block out, and a new name
+ * is a new block; its `[[layout]]`s, if it has any, replace the ones before.
+ * What a layer gets wrong is an error; plugins that clash, and layouts that
+ * name a block no plugin brought, are warnings.
+ */
+export function buildConfig(plugins: readonly Plugin[], layers: readonly TomlTable[]): { config: Config; warnings: string[] } {
+  const warnings: string[] = []
+  const entries: Entry[] = []
+  for (const p of plugins) {
+    for (const table of p.blocks) {
+      const name = String(table.name)
+      const other = entries.find(e => e.table.name === name)
+      if (other !== undefined) {
+        warnings.push(`plugin "${p.name}" (${p.manifest}): block "${name}" is ${other.plugin === undefined ? 'the config' : `plugin "${other.plugin.name}"`}'s already; left out`)
+        continue
+      }
+      entries.push({ table, plugin: p, keyLayer: -1 })
+    }
+  }
+
+  const ws: TomlTable = {}
+  let rawLayouts: TomlValue | undefined
+  layers.forEach((doc, layer) => {
+    unknownKeys('config', doc, ['workspace', 'block', 'layout'])
+    const w = asTable('[workspace]', doc.workspace)
+    unknownKeys('[workspace]', w, LOOK_KEYS)
+    flag('[workspace].defaults', w.defaults, true)
+    Object.assign(ws, w)
+    const seen: string[] = []
+    blockTables('block', doc.block).forEach((t, i) => {
+      const name = str(`[[block]] ${i + 1}.name`, t.name)
+      const where = `[[block]] "${name}"`
+      unknownKeys(where, t, CONFIG_BLOCK_KEYS)
+      checkName(where, name)
+      if (seen.includes(name)) fail(`${where}.name`, 'is used by two blocks')
+      seen.push(name)
+      const at = entries.findIndex(e => e.table.name === name)
+      if (flag(`${where}.enabled`, t.enabled, true) === false) {
+        if (at >= 0) entries.splice(at, 1)
+        return
+      }
+      const { enabled: _, ...fields } = t
+      const entry = entries[at]
+      if (entry === undefined) entries.push({ table: fields, keyLayer: fields.key === undefined ? -1 : layer })
+      else entries[at] = { ...entry, table: { ...entry.table, ...fields }, keyLayer: fields.key === undefined ? entry.keyLayer : layer }
+    })
+    if (doc.layout !== undefined) rawLayouts = doc.layout
+  })
+
   const look: Look = {
     key: str('[workspace].key', ws.key, 'W'),
     titles: flag('[workspace].titles', ws.titles, true),
@@ -192,64 +308,49 @@ export function parseConfig(text: string): Config {
   }
   if (look.key.length !== 1) fail('[workspace].key', 'must be one key, such as "W"')
 
-  const raw = doc.block ?? []
-  if (!Array.isArray(raw)) fail('block', 'must be written [[block]]')
-  const blocks: Block[] = []
-  raw.forEach((entry, i) => {
-    const t = asTable(`[[block]] ${i + 1}`, entry)
-    const name = str(`[[block]] ${i + 1}.name`, t.name)
-    const where = `[[block]] "${name}"`
-    unknownKeys(where, t, BLOCK_KEYS)
-    if (!/^[A-Za-z0-9_-]+$/.test(name)) fail(`${where}.name`, 'may hold letters, digits, - and _ only')
-    if (blocks.some(b => b.name === name)) fail(`${where}.name`, 'is used by two blocks')
-    const key = t.key === undefined ? undefined : str(`${where}.key`, t.key)
-    if (key !== undefined) {
-      if (!/^[a-z]$/.test(key)) fail(`${where}.key`, "must be one lowercase letter (digits are the layouts')")
-      if (MENU_KEYS.includes(key)) fail(`${where}.key`, `is the menu's own (${MENU_KEYS.join(', ')})`)
-      if (blocks.some(b => b.key === key)) fail(`${where}.key`, `is taken by another block`)
-    }
-    const showRaw = t.show ?? []
-    const show = (Array.isArray(showRaw) ? showRaw : [showRaw]).map(s => {
-      if (typeof s !== 'string') fail(`${where}.show`, `lists events, as strings (${EVENTS.join(', ')}, or any other)`)
-      if (!isEventName(s)) fail(`${where}.show`, `"${s}" is not an event name: lowercase words joined by dots`)
-      return canonicalEvent(s)
-    })
-    const floatCmd = t.float_cmd === undefined ? undefined : str(`${where}.float_cmd`, t.float_cmd)
-    blocks.push({
-      name,
-      cmd: str(`${where}.cmd`, t.cmd),
-      ...(floatCmd === undefined ? {} : { floatCmd }),
-      title: str(`${where}.title`, t.title, name),
-      ...(key === undefined ? {} : { key }),
-      place: oneOf(`${where}.place`, t.place, PLACES, 'right'),
-      ...(t.event_place === undefined ? {} : { eventPlace: oneOf(`${where}.event_place`, t.event_place, PLACES, 'float') }),
-      size: parseSize(`${where}.size`, t.size, '35%'),
-      share: parseSize(`${where}.share`, t.share, '50%'),
-      width: parseSize(`${where}.width`, t.width, '50%'),
-      height: parseSize(`${where}.height`, t.height, '40%'),
-      anchor: oneOf(`${where}.anchor`, t.anchor, ANCHORS, 'top-right'),
-      marginX: count(`${where}.margin_x`, t.margin_x, 1),
-      marginY: count(`${where}.margin_y`, t.margin_y, 1),
-      show,
-    })
+  const parsed = entries.map(e => {
+    const block = parseBlock(`[[block]] "${String(e.table.name)}"`, e.table)
+    return { e, block: e.plugin === undefined ? block : { ...block, root: e.plugin.root, plugin: e.plugin.name } }
   })
-  const rawLayouts = doc.layout ?? []
-  if (!Array.isArray(rawLayouts)) fail('layout', 'must be written [[layout]]')
-  if (rawLayouts.length > MAX_LAYOUTS) fail('[[layout]]', `at most ${MAX_LAYOUTS}: the menu's keys are 1 to 9`)
+  // The latest layer's keys first: a block gives its key up to one a later layer gave.
+  const keyed = parsed.map((p, i) => ({ ...p, i })).sort((a, b) => b.e.keyLayer - a.e.keyLayer || a.i - b.i)
+  const owner = new Map<string, { name: string; layer: number }>()
+  for (const { e, block } of keyed) {
+    if (block.key === undefined) continue
+    const taken = owner.get(block.key)
+    if (taken === undefined) {
+      owner.set(block.key, { name: block.name, layer: e.keyLayer })
+      continue
+    }
+    if (e.keyLayer >= 0 && e.keyLayer === taken.layer) fail(`[[block]] "${block.name}".key`, 'is taken by another block')
+    const from = e.plugin === undefined ? '' : `plugin "${e.plugin.name}" (${e.plugin.manifest}): `
+    warnings.push(`${from}block "${block.name}": key "${block.key}" is block "${taken.name}"'s; it has no key`)
+    delete block.key
+  }
+  const blocks = parsed
+    .map((p, i) => ({ block: p.block, i }))
+    .sort((a, b) => a.block.order - b.block.order || a.i - b.i)
+    .map(x => x.block)
+
+  const layoutList = rawLayouts ?? []
+  if (!Array.isArray(layoutList)) fail('layout', 'must be written [[layout]]')
+  if (layoutList.length > MAX_LAYOUTS) fail('[[layout]]', `at most ${MAX_LAYOUTS}: the menu's keys are 1 to 9`)
   const layouts: Layout[] = []
-  rawLayouts.forEach((entry, i) => {
+  layoutList.forEach((entry, i) => {
     const t = asTable(`[[layout]] ${i + 1}`, entry)
     const name = str(`[[layout]] ${i + 1}.name`, t.name)
     const where = `[[layout]] "${name}"`
     unknownKeys(where, t, LAYOUT_KEYS)
-    if (!/^[A-Za-z0-9_-]+$/.test(name)) fail(`${where}.name`, 'may hold letters, digits, - and _ only')
+    checkName(where, name)
     if (layouts.some(l => l.name === name)) fail(`${where}.name`, 'is used by two layouts')
     if (t.blocks === undefined) fail(`${where}.blocks`, 'is missing (an empty list hides every block)')
     if (!Array.isArray(t.blocks)) fail(`${where}.blocks`, 'must be a list of block names')
-    const names = t.blocks.map(b => {
-      if (typeof b !== 'string' || !blocks.some(x => x.name === b)) fail(`${where}.blocks`, `names no block "${String(b)}"`)
-      return b
-    })
+    const names: string[] = []
+    for (const b of t.blocks) {
+      if (typeof b !== 'string') fail(`${where}.blocks`, `lists block names, as strings, not ${String(b)}`)
+      if (blocks.some(x => x.name === b)) names.push(b)
+      else warnings.push(`${where}: no block "${b}" (its plugin is not there); left out`)
+    }
     layouts.push({ name, key: String(i + 1), blocks: names })
   })
   if (ws.start_layout !== undefined) {
@@ -257,7 +358,12 @@ export function parseConfig(text: string): Config {
     if (!layouts.some(l => l.name === start)) fail('[workspace].start_layout', `names no layout "${start}"`)
     look.startLayout = start
   }
-  return { look, blocks, layouts }
+  return { config: { look, blocks, layouts }, warnings }
+}
+
+/** One config file on its own, with no plugins. */
+export function parseConfig(text: string): Config {
+  return buildConfig([], [parseToml(text)]).config
 }
 
 /** The tmux-workspace folder, which holds the default config. */
@@ -270,15 +376,4 @@ export function userConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   if (env.TMUX_WORKSPACE_CONFIG) return env.TMUX_WORKSPACE_CONFIG
   const base = env.XDG_CONFIG_HOME || join(homedir(), '.config')
   return join(base, 'tmux-workspace', 'config.toml')
-}
-
-/** The config in force: the person's if there is one, else the default. */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): { config: Config; path: string } {
-  const user = userConfigPath(env)
-  const path = existsSync(user) ? user : DEFAULT_CONFIG
-  try {
-    return { config: parseConfig(readFileSync(path, 'utf8')), path }
-  } catch (err) {
-    throw new ConfigError(`${path}: ${err instanceof Error ? err.message : String(err)}`)
-  }
 }

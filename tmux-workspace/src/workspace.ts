@@ -205,6 +205,7 @@ function commandLine(
     origin,
     name: block.name,
     blocks: ctx.blocksDir,
+    root: block.root ?? '',
   })
   return { cmd, cwd }
 }
