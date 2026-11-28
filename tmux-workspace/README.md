@@ -127,6 +127,25 @@ a file per session. A new plan pops the block up floating at the top right;
 later updates redraw it without reopening it once you closed it. `p` shows it
 in the right strip, between git-map and bg-log.
 
+## The agents-map block
+
+The works planned in the repository's `.agents`, as the `stage-pipeline`
+skills keep them: the general plan's stages, a level a row, and the subtasks
+of one stage, layer by layer. ✓ done, ● in progress, ◌ ready (all it depends
+on is done), ○ waiting, ✗ cancelled; a stage or subtask that is done shows its
+commit. An edge is drawn only where no other path already gives it.
+
+`a` shows it in a strip on the left. ↑↓ walk the stages and then the subtasks
+of the stage you stopped on; `enter` opens the plan at that line in `$EDITOR`
+in a popup, `s` the spec of the subtask's layer, `f` floats the block (both
+graphs across) or docks it, `w` picks another work, `q` closes it.
+
+It shows the work you pinned with `w`, else the one the agent last opened a
+plan of (the Claude Code adapter hands it over as `work`, see
+[docs/formats.md](docs/formats.md)), else the one the branch names, else the
+one whose plans changed last. It reads the format of the skills
+(`**Статус:**`, `**Зависит:**`, `**Слой N:**`) and the plans written before it.
+
 ## Narrow windows
 
 Below `[workspace].narrow` columns (110 by default, 0 never) the strips float,

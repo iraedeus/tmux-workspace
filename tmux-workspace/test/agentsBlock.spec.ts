@@ -1,0 +1,98 @@
+// The agents-map block in a real tmux on a socket of its own.
+
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const BLOCK = join(dirname(fileURLToPath(import.meta.url)), '..', 'blocks', 'agents')
+const SOCKET = `agents-map-test-${process.pid}`
+const repo = mkdtempSync(join(tmpdir(), 'agents-map-block-'))
+const t = (...args: string[]) => execFileSync('tmux', ['-L', SOCKET, ...args], { encoding: 'utf8' })
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(join(repo, path)), { recursive: true })
+  writeFileSync(join(repo, path), text)
+}
+
+const plan = (s02: string) => `# Этап 01
+
+| ID | Что | Зависит | Статус |
+| --- | --- | --- | --- |
+| S01 | Модель | — | принято |
+| S02 | Разбор | S01 | ${s02} |
+| S03 | Вид | S02 | ожидает |
+
+**Слой 1:** S01, S02, S03
+`
+
+async function until(what: string, ok: () => boolean): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (ok()) return
+    await new Promise(r => setTimeout(r, 100))
+  }
+  assert.fail(`timed out: ${what}`)
+}
+
+let main = ''
+let block = ''
+const screen = () => t('capture-pane', '-p', '-t', block)
+
+before(() => {
+  delete process.env.TMUX
+  execFileSync('git', ['init', '-q', '-b', 'iraedeus/map-panel', repo])
+  write('.agents/map/general-plan.md', '### Этап 01. `01-core` — ядро\n\n**Статус:** в работе\n**Зависит:** —\n\n### Этап 02. `02-view` — вид\n\n**Статус:** ожидает\n**Зависит:** 01\n')
+  write('.agents/map/01-core/plan.md', plan('в работе'))
+  write('.agents/other/plan.md', '# Другая работа\n')
+  t('-f', '/dev/null', 'new-session', '-d', '-s', 'test', '-x', '120', '-y', '30', 'sleep 600')
+  main = t('display-message', '-p', '-t', 'test', '#{pane_id}').trim()
+  block = t('split-window', '-d', '-h', '-l', '46', '-P', '-F', '#{pane_id}', '-t', main, `${BLOCK} --cwd ${repo} --pane ${main}`).trim()
+})
+
+after(() => {
+  try {
+    execFileSync('tmux', ['-L', SOCKET, 'kill-server'])
+  } catch {
+    // Gone already.
+  }
+  rmSync(repo, { recursive: true, force: true })
+})
+
+test('the block draws the work the branch names: its stages and the subtasks of the current one', async () => {
+  await until('drawn', () => screen().includes('ЭТАП 01 · CORE'))
+  const s = screen()
+  assert.match(s, /\.agents › map/)
+  assert.match(s, /● 01 core/)
+  assert.match(s, /● S02 Разбор/)
+  assert.match(s, /S02 Разбор · в работе/)
+})
+
+test('j moves the cursor, and the line under the graphs tells what it is on', async () => {
+  t('send-keys', '-t', block, 'j')
+  await until('moved', () => screen().includes('S03 Вид · ждёт S02'))
+})
+
+test('a plan that changes is drawn again', async () => {
+  write('.agents/map/01-core/plan.md', plan('принято'))
+  await until('redrawn', () => screen().includes('✓ S02 Разбор'))
+})
+
+test('s on a subtask whose layer has no spec says so', async () => {
+  t('send-keys', '-t', block, 's')
+  await until('said', () => screen().includes('Спеки слоя 1 нет.'))
+})
+
+test('a work pinned on the agent\'s pane is shown instead, and said to be pinned', async () => {
+  t('set-option', '-p', '-t', main, '@agents-map-work', join(repo, '.agents/other'))
+  await until('pinned', () => screen().includes('.agents › other') && screen().includes('закреплена'))
+  t('set-option', '-p', '-u', '-t', main, '@agents-map-work')
+  await until('unpinned', () => screen().includes('.agents › map'))
+})
+
+test('q closes the block', async () => {
+  t('send-keys', '-t', block, 'q')
+  await until('closed', () => !t('list-panes', '-t', main, '-F', '#{pane_id}').includes(block))
+})
