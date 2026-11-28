@@ -33,6 +33,17 @@ clone, for any agent: `./install.sh`, which asks before each step, and
 [docs/start.md](docs/start.md). Whether it all works: `tmux-workspace doctor`
 ([docs/troubleshooting.md](docs/troubleshooting.md)).
 
+## Agents from a terminal
+
+`tmux-workspace launch <agent> [args…]` starts the agent in a session of its
+own on the workspace's tmux server (socket `tmux-workspace`, its config
+`tmux.conf` here: tmux out of sight), so every agent shares one server;
+inside tmux, outside a terminal, or for what is no session (`codex exec`,
+`claude -p`), it runs the agent as it is. `install.sh` offers functions that
+do it for `claude`, `codex` and `agy` typed in a terminal
+([docs/start.md](docs/start.md#agents-from-a-terminal)). Run outside tmux,
+the workspace's commands talk to that server.
+
 ## Agents
 
 The workspace learns about the agent from an adapter ([docs/adapters.md](docs/adapters.md)):

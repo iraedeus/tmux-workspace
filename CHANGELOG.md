@@ -16,6 +16,11 @@ tmux-workspace's versions; git-map and agents-map keep their own in their
   `n` starts one in a worktree.
 - `tmux-workspace spawn <branch>`: an agent in a git worktree beside the
   repository, in a window of its own; `--done` takes a clean one away.
+- `tmux-workspace launch <agent>`: an agent typed in a terminal starts on the
+  workspace's own tmux server (socket `tmux-workspace`, tmux out of sight),
+  one server for every agent; `install.sh` offers it for `claude`, `codex`
+  and `agy` (`~/.config/tmux-workspace/shell.sh`). Outside tmux the
+  workspace's commands talk to that server.
 
 ## 0.4.0 — 2026-11-28
 
