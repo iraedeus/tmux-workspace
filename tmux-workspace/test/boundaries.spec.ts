@@ -29,7 +29,7 @@ const KNOWN: readonly string[] = [
   'src/doctor.ts imports adapters/antigravity/install.ts',
   'src/doctor.ts imports adapters/codex/codex.ts',
   'src/doctor.ts imports adapters/codex/install.ts',
-  'src/doctor.ts imports adapters/lib/hookIo.ts',
+  'src/doctor.ts imports adapters/lib/hookDoctor.ts',
   'src/setup.ts imports adapters/antigravity/antigravity.ts',
   'src/setup.ts imports adapters/antigravity/install.ts',
   'src/setup.ts imports adapters/codex/codex.ts',
@@ -92,7 +92,7 @@ function breaches(): string[] {
       if (may !== undefined) for (const n of i.names) if (!may.includes(n)) out.push(`${file} takes ${n} from ${i.from}`)
     }
   }
-  return out.sort()
+  return [...new Set(out)].sort()
 }
 
 test('the core imports no adapter; an adapter takes from the core only run, kit.ts and tmux.ts', () => {

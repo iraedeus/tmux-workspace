@@ -1,4 +1,10 @@
 {
   "extends": "./.claude-plugin/types/tsconfig.json",
-  "include": ["adapters/claude-code", "types"]
+  "include": [
+    "adapters/claude-code",
+    "types"
+  ],
+  "exclude": [
+    "adapters/claude-code/adapter.ts"
+  ]
 }
