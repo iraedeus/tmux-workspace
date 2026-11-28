@@ -5,7 +5,8 @@
 
 export type Status = 'waiting' | 'planned' | 'spec' | 'in_progress' | 'done' | 'cancelled'
 
-export type StatusField = { status: Status; commit?: string }
+/** A status, the commit it names, and whether the repository lacks that commit (set when looked up). */
+export type StatusField = { status: Status; commit?: string; missing?: true }
 
 export type Deps = { ids: string[]; layers: number[] }
 
