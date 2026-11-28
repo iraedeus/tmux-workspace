@@ -6,22 +6,29 @@
 
 import type { Graph, Node, State } from './graph.ts'
 
-export type Style = 'plain' | 'ok' | 'run' | 'ready' | 'wait' | 'cancel' | 'dim' | 'faint' | 'line' | 'bold' | 'label' | 'accent' | 'warn'
+export type Style = 'plain' | 'ok' | 'run' | 'ready' | 'wait' | 'cancel' | 'dim' | 'faint' | 'line' | 'bold' | 'label' | 'head' | 'accent' | 'key' | 'warn'
 
+// The terminal's own 16 colours, so the panel takes the theme. Text that
+// matters is in the foreground colour; secondary text is dim (half the
+// foreground, readable on any background); only lines are the theme's grey.
 const SGR: Record<Style, string> = {
   plain: '0',
   ok: '0;32',
   run: '0;1;33',
-  ready: '0;1',
-  wait: '0;90',
-  cancel: '0;90;9',
+  ready: '0;1;36',
+  wait: '0;2',
+  cancel: '0;2;9',
   dim: '0;2',
-  faint: '0;90',
+  faint: '0;2',
   line: '0;90',
   bold: '0;1',
-  label: '0;1;2',
+  /** A section: ЭТАПЫ, ЭТАП 06 · …. */
+  label: '0;1;34',
+  /** A layer's heading. */
+  head: '0;1',
   accent: '0;1;34',
-  warn: '0;31',
+  key: '0;1;36',
+  warn: '0;33',
 }
 
 type Cell = { ch: string; style: Style; sel: boolean }
@@ -113,7 +120,7 @@ export const GLYPH: Record<State, string> = { done: '✓', in_progress: '●', r
 
 const GLYPH_STYLE: Record<State, Style> = { done: 'ok', in_progress: 'run', ready: 'ready', waiting: 'wait', cancelled: 'cancel' }
 
-const TITLE_STYLE: Record<State, Style> = { done: 'dim', in_progress: 'bold', ready: 'plain', waiting: 'plain', cancelled: 'faint' }
+const TITLE_STYLE: Record<State, Style> = { done: 'plain', in_progress: 'bold', ready: 'bold', waiting: 'dim', cancelled: 'cancel' }
 
 /** Where a node was drawn: its row, first cell and width. */
 export type Place = { x: number; y: number; w: number }
@@ -216,7 +223,7 @@ export function drawVertical(g: Graph, width: number, opts: VerticalOptions = {}
       const head = `${GLYPH[n.state]} ${n.id} `
       const title = cut(`${n.title}${far.length === 0 ? '' : ` ← ${far.join(', ')}`}`, room - head.length)
       canvas.put(x, y, GLYPH[n.state], GLYPH_STYLE[n.state])
-      canvas.put(x + 2, y, n.id, n.state === 'done' ? 'dim' : 'bold')
+      canvas.put(x + 2, y, n.id, TITLE_STYLE[n.state])
       canvas.put(x + head.length, y, title, TITLE_STYLE[n.state])
       if (meta !== undefined) canvas.put(width - meta.length, y, meta, 'faint')
       at.set(n.id, { x, y, w: level.length === 1 ? width : slot })
@@ -266,12 +273,12 @@ export function drawHorizontal(g: Graph, opts: Pick<ListOptions, 'layerTitle'> =
       while (g.levels[last + 1]?.[0]?.layer === layer) last++
       const end = (xs[last] ?? 0) + (widths[last] ?? 0)
       const text = cut(layerHeading(layer, opts.layerTitle?.(layer)), Math.max(layerName(layer).length, end - x0 - 1))
-      canvas.put(x0, 0, text, 'label')
+      canvas.put(x0, 0, text, 'head')
       canvas.put(x0 + Array.from(text).length + 1, 0, '┄'.repeat(Math.max(0, end - x0 - Array.from(text).length - 1)), 'faint')
     }
     level.forEach((n, r) => {
       canvas.put(x0, top + r, GLYPH[n.state], GLYPH_STYLE[n.state])
-      canvas.put(x0 + 2, top + r, n.id, n.state === 'done' ? 'dim' : 'bold')
+      canvas.put(x0 + 2, top + r, n.id, TITLE_STYLE[n.state])
       at.set(n.id, { x: x0, y: top + r, w: Array.from(label(n)).length })
     })
 
@@ -353,9 +360,9 @@ export function drawList(g: Graph, width: number, opts: ListOptions = {}): Drawi
       const y = canvas.addRow()
       const sum = layerSummary(g.nodes.filter(n => n.layer === layer))
       const right = `${sum.glyph} ${sum.count}`
-      canvas.put(0, y, cut(layerHeading(layer, opts.layerTitle?.(layer)), width - right.length - 1), 'label')
+      canvas.put(0, y, cut(layerHeading(layer, opts.layerTitle?.(layer)), width - right.length - 1), 'head')
       canvas.put(width - right.length, y, sum.glyph, sum.style)
-      canvas.put(width - sum.count.length, y, sum.count, 'faint')
+      canvas.put(width - sum.count.length, y, sum.count, 'dim')
     }
     level.forEach((n, i) => {
       const y = canvas.addRow()
@@ -368,7 +375,7 @@ export function drawList(g: Graph, width: number, opts: ListOptions = {}): Drawi
       const room = width - x - head.length - (meta === undefined ? 0 : meta.length + 2)
       if (bracket !== '') canvas.put(guide, y, bracket, 'line')
       canvas.put(x, y, GLYPH[n.state], GLYPH_STYLE[n.state])
-      canvas.put(x + 2, y, n.id, n.state === 'done' ? 'dim' : 'bold')
+      canvas.put(x + 2, y, n.id, TITLE_STYLE[n.state])
       canvas.put(x + head.length, y, cut(`${n.title}${far.length === 0 ? '' : ` ← ${far.join(', ')}`}`, room), TITLE_STYLE[n.state])
       if (meta !== undefined) canvas.put(width - meta.length, y, meta, 'faint')
       at.set(n.id, { x, y, w: width - x - (meta === undefined ? 0 : meta.length + 1) })

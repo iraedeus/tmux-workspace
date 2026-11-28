@@ -147,7 +147,8 @@ function reload(): void {
 }
 
 function draw(): void {
-  const columns = process.stdout.columns ?? 44
+  // One column spare at the right: terminals that cut the last one cut no text.
+  const columns = Math.max(10, (process.stdout.columns ?? 45) - 1)
   const rows = process.stdout.rows ?? 20
   const view = { works, ...(work === undefined ? {} : { work }), pinned: pinned !== '' && work?.dir === pinned, ...(cursor === undefined ? {} : { cursor }), ...(message === undefined ? {} : { message }) }
   const canvas =

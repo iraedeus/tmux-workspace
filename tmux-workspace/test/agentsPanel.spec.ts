@@ -77,7 +77,7 @@ test('the docked panel: the work, its stages, the subtasks of the current stage,
     pad('│ ✓ S01 ScriptedInitializer', '2b2a9b0'),
     pad('│ ✓ S02 MultiStartInitializer', '1d722f2'),
     pad('│ ✓ S03 экспорт MultiStart', '1f625b3'),
-    '│ ● S04 интеграционные тесты',
+    '▸ ● S04 интеграционные тесты',
     '',
   ])
   assert.deepEqual(lines.slice(-3), ['─'.repeat(44), 'S04 интеграционные тесты · в работе', DOCKED_KEYS])
@@ -89,7 +89,7 @@ test('a short panel drops the │ rows, then scrolls both graphs to keep the cur
 
   assert.equal(lines.length, 20)
   assert.ok(lines.includes('● 06 wrappers'), lines.join('\n'))
-  assert.ok(lines.includes('│ ● S04 интеграционные тесты'), lines.join('\n'))
+  assert.ok(lines.includes('▸ ● S04 интеграционные тесты'), lines.join('\n'))
   assert.ok(!lines.includes('│'))
 })
 
@@ -164,7 +164,7 @@ test('the list of works: each with its stages done and its current stage; the on
     '  initializers      5 из 8 этапов · 06 wrappers · закреплена',
     '',
   ])
-  assert.equal(lines.at(-1), 'enter показать и закрепить  ↑↓ выбор  esc назад')
+  assert.equal(lines.at(-1), '⏎ показать и закрепить  ↑↓ выбор  esc назад')
 })
 
 test('picking a work pins it; picking the pinned one unpins it', () => {

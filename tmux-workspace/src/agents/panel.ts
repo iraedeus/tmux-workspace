@@ -116,9 +116,20 @@ function counted(g: Graph): string {
   return `${g.nodes.filter(n => n.state === 'done').length} из ${g.nodes.length} приняты`
 }
 
-function row(c: Canvas, y: number, left: string, leftStyle: Style, right = '', rightStyle: Style = 'faint'): void {
+function row(c: Canvas, y: number, left: string, leftStyle: Style, right = '', rightStyle: Style = 'dim'): void {
   c.put(0, y, cut(left, c.width - (right === '' ? 0 : right.length + 1)), leftStyle)
   if (right !== '') c.put(c.width - right.length, y, right, rightStyle)
+}
+
+/** A row of keys: each part `key what`, the key in the key colour, the rest dim. */
+function keysRow(c: Canvas, y: number, text: string): void {
+  let x = 0
+  for (const part of text.split('  ')) {
+    const [key = '', ...rest] = part.split(' ')
+    c.put(x, y, key, 'key')
+    if (rest.length > 0) c.put(x + Array.from(key).length + 1, y, rest.join(' '), 'dim')
+    x += Array.from(part).length + 2
+  }
 }
 
 function rule(c: Canvas, y: number): void {
@@ -130,12 +141,16 @@ function windowOn(total: number, n: number, y: number): number {
   return Math.max(0, Math.min(y - Math.floor(n / 2), total - n))
 }
 
-/** Copies `n` rows of a drawing into `c` at row `at`, scrolled to keep `focus` in view, the cursor marked. */
-function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | undefined, mark: string | undefined): void {
+/**
+ * Copies `n` rows of a drawing into `c` at row `at`, scrolled to keep `focus`
+ * in view, the cursor marked; in a list, with ▸ at the start of its row.
+ */
+function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | undefined, mark: string | undefined, isList = false): void {
   const target = focus === undefined ? undefined : d.at.get(focus)
   const top = windowOn(d.canvas.height, n, target?.y ?? 0)
   const m = mark === undefined ? undefined : d.at.get(mark)
   if (m !== undefined) d.canvas.mark(m.y, m.x, m.x + m.w)
+  if (m !== undefined && isList) d.canvas.put(0, m.y, '▸', 'key')
   const part = new Canvas(d.canvas.width)
   for (let y = top; y < Math.min(d.canvas.height, top + n); y++) part.rows.push(d.canvas.rows[y] ?? [])
   c.blit(part, 0, at)
@@ -143,15 +158,22 @@ function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | und
 
 export const DOCKED_KEYS = '⏎ план  e правка  s спека  f окно  w работа'
 
+/** `.agents › work`, the work's name standing out, and what is said at the right. */
+function title(c: Canvas, work: string, right: string): void {
+  c.put(0, 0, '.agents › ', 'dim')
+  c.put(10, 0, cut(work, c.width - 10 - (right === '' ? 0 : right.length + 1)), 'accent')
+  if (right !== '') c.put(c.width - right.length, 0, right, 'dim')
+}
+
 function header(c: Canvas, view: View): void {
-  row(c, 0, `.agents › ${view.work?.name ?? ''}`, 'accent', view.pinned ? 'закреплена' : '')
+  title(c, view.work?.name ?? '', view.pinned ? 'закреплена' : '')
   rule(c, 1)
 }
 
 function nothing(c: Canvas, view: View, keys: string): Canvas {
   header(c, view)
   row(c, 2, view.works.length === 0 ? 'В .agents нет планов работ.' : 'У работы нет этапов.', 'dim')
-  row(c, c.height - 1, keys, 'faint')
+  keysRow(c, c.height - 1, keys)
   return c
 }
 
@@ -192,12 +214,12 @@ export function docked(view: View, width: number, height: number): Canvas {
   }
   row(c, y++, small ? 'ПЛАН' : `ЭТАП ${stage.id} · ${stageName(stage).toUpperCase()}`, 'label', tg.nodes.length === 0 ? '' : counted(tg))
   if (tg.nodes.length === 0) row(c, y, stage.plan === undefined ? 'Плана этапа ещё нет.' : 'В плане этапа нет подзадач.', 'dim')
-  else place(c, td, y, taskRows, cursor?.task, cursor?.task)
+  else place(c, td, y, taskRows, cursor?.task, cursor?.task, true)
 
   rule(c, height - 3)
   const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
   row(c, height - 2, view.message ?? about, view.message === undefined ? 'plain' : 'warn')
-  row(c, height - 1, DOCKED_KEYS, 'faint')
+  keysRow(c, height - 1, DOCKED_KEYS)
   c.rows.length = Math.max(1, height)
   return c
 }
@@ -260,7 +282,7 @@ export function floating(view: View, width: number, height: number): Canvas {
   const sg = stageGraph(work)
   const tg = taskGraph(stage)
   const right = `${view.pinned ? 'закреплена · ' : ''}${small ? '' : `этапы: ${counted(sg)}`}`
-  row(c, 0, `.agents › ${work.name}`, 'accent', right.replace(/ · $/, ''))
+  title(c, work.name, right.replace(/ · $/, ''))
   let y = 1
   if (!small) {
     const sd = drawHorizontal(sg)
@@ -274,7 +296,7 @@ export function floating(view: View, width: number, height: number): Canvas {
 
   const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
   row(c, height - 2, view.message ?? about, view.message === undefined ? 'plain' : 'warn')
-  row(c, height - 1, FLOAT_KEYS, 'faint')
+  keysRow(c, height - 1, FLOAT_KEYS)
   c.rows.length = Math.max(1, height)
   return c
 }
@@ -300,7 +322,7 @@ export function picker(works: readonly Work[], shown: string, pinned: string, in
     row(c, 1 + i, line, w.dir === shown ? 'bold' : 'plain')
     if (at === index) c.mark(1 + i, 0, c.width)
   })
-  row(c, height - 1, 'enter показать и закрепить  ↑↓ выбор  esc назад', 'faint')
+  keysRow(c, height - 1, '⏎ показать и закрепить  ↑↓ выбор  esc назад')
   c.rows.length = Math.max(1, height)
   return c
 }
