@@ -20,36 +20,11 @@ active = "green"       # terminal colour names: the colours come from the termin
 inactive = "brightblack"
 menu_border = "rounded"
 
-# Blocks with the same place share one strip, stacked by `order`. The plan
-# and agents-map blocks are bundled plugins (plugins/plan, plugins/agents-map);
-# your config changes them by name like any other.
-
-[[block]]
-name = "git-map"
-order = 10            # its place in a strip it shares: lower first
-cmd = "{blocks}/gitmap --cwd {cwd} --pane {main}"
-float_cmd = "{blocks}/gitmap-mini --cwd {cwd} --pane {main}"   # floating: branches and hashes only
-key = "g"
-place = "right"        # right | left | top | bottom | float | modal
-size = "35%"           # the strip's width
-width = 48             # the floating box
-height = 12
-
-[[block]]
-name = "bg-log"
-order = 30
-cmd = "{blocks}/bglog --block --origin {origin} --pane {main} --state {state} --cwd {cwd}"
-key = "b"
-place = "right"        # by its key and in layouts: under git-map when both are up
-share = "40%"          # its part of the strip
-show = ["task.start"]  # shows when the agent starts a background command,
-event_place = "float"  # floating then, at the bottom right:
-anchor = "bottom-right"
-width = 60
-height = 12
-margin_y = 5           # clear of the agent's prompt
-# Shown by a command it closes 8 s after the last one ends, while it floats;
-# dock it (x) to keep it.
+# Blocks come from plugins (docs/plugins.md): plan and agents-map are bundled
+# (plugins/), git-map and bg-log add themselves when their Claude Code mods
+# start, or `tmux-workspace plugin add <folder>` adds them. Blocks with the
+# same place share one strip, stacked by `order`. Your config changes a block
+# by its name like any other.
 
 # Layouts: the menu's 1 to 9, `/ws layout <name>` from the prompt.
 

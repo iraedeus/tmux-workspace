@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BgTask } from '../types'
-import { openPopup, runTui, sessionDir, tmuxHost, workspaceCli } from './host'
+import { joinWorkspace, openPopup, runTui, sessionDir, tmuxHost, workspaceCli } from './host'
 import type { Host } from './host'
 import { clock, displayLines, labelOf, mark, outputPathIn, stateOf, terminalColor } from './tail'
 
@@ -146,6 +146,7 @@ export const register: Register = on => {
       argumentHint: '[auto|close]',
     })
     if (await isPaneUp($)) startTicker($)
+    void joinWorkspace($).catch(() => undefined)
     return next(e)
   })
 

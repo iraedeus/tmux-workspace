@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { canonicalEvent, ConfigError, isEventName, parseConfig, userConfigPath } from '../src/config.ts'
+import { canonicalEvent, ConfigError, isEventName, parseConfig, ROOT, userConfigPath } from '../src/config.ts'
 import { loadConfig } from '../src/load.ts'
-import { BUNDLED } from '../src/plugins.ts'
+import { addPlugin, registryPath } from '../src/registry.ts'
 
 test('fills what a block leaves out', () => {
   const { look, blocks, layouts } = parseConfig('[[block]]\nname = "git-map"\ncmd = "gitmap"')
@@ -110,30 +111,43 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
   }
 })
 
-test('the default config and the bundled plugins give the blocks and layouts as before', () => {
-  const { config, warnings } = loadConfig({ TMUX_WORKSPACE_CONFIG: '/nowhere/config.toml' })
-  assert.deepEqual(warnings, [])
-  assert.deepEqual(
-    config.blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined, b.plugin]),
-    [
-      ['git-map', 'right', undefined, 'g', true, undefined],
-      ['plan', 'right', 'float', 'p', false, 'plan'],
-      ['bg-log', 'right', 'float', 'b', false, undefined],
-      ['agents-map', 'left', undefined, 'a', true, 'agents-map'],
-    ],
-  )
-  assert.deepEqual(
-    config.layouts.map(l => [l.key, l.name, l.blocks]),
-    [
-      ['1', 'focus', []],
-      ['2', 'git', ['git-map']],
-      ['3', 'side', ['git-map', 'bg-log']],
-      ['4', 'work', ['git-map', 'plan', 'bg-log']],
-    ],
-  )
-  const plan = config.blocks.find(b => b.name === 'plan')
-  assert.equal(plan?.root, join(BUNDLED, 'plan'))
-  assert.ok(existsSync(join(BUNDLED, 'plan', 'plan')) && existsSync(join(BUNDLED, 'agents-map', 'agents')))
+test('with git-map and bg-log added, the default config and the bundled plugins give the blocks and layouts as before', () => {
+  const state = mkdtempSync(join(tmpdir(), 'ws-default-'))
+  const env = { TMUX_WORKSPACE_CONFIG: '/nowhere/config.toml', XDG_STATE_HOME: state }
+  try {
+    const bare = loadConfig(env)
+    assert.deepEqual(bare.config.blocks.map(b => b.name), ['plan', 'agents-map'])
+    assert.deepEqual(bare.config.layouts.map(l => [l.name, l.blocks]), [['focus', []], ['git', []], ['side', []], ['work', ['plan']]])
+    assert.match(bare.warnings.join('\n'), /\[\[layout\]\] "git": no block "git-map" \(its plugin is not there\)/)
+
+    for (const name of ['git-map', 'bg-log']) addPlugin(registryPath(env), join(ROOT, '..', name))
+    const { config, warnings } = loadConfig(env)
+    assert.deepEqual(warnings, [])
+    assert.deepEqual(
+      config.blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined, b.plugin]),
+      [
+        ['git-map', 'right', undefined, 'g', true, 'git-map'],
+        ['plan', 'right', 'float', 'p', false, 'plan'],
+        ['bg-log', 'right', 'float', 'b', false, 'bg-log'],
+        ['agents-map', 'left', undefined, 'a', true, 'agents-map'],
+      ],
+    )
+    assert.deepEqual(
+      config.layouts.map(l => [l.key, l.name, l.blocks]),
+      [
+        ['1', 'focus', []],
+        ['2', 'git', ['git-map']],
+        ['3', 'side', ['git-map', 'bg-log']],
+        ['4', 'work', ['git-map', 'plan', 'bg-log']],
+      ],
+    )
+    for (const b of config.blocks) {
+      const script = /^\{root\}\/(\S+)/.exec(b.cmd)?.[1] ?? ''
+      assert.ok(script !== '' && existsSync(join(b.root ?? '', script)), `${b.name}: ${b.cmd} runs a script of its plugin`)
+    }
+  } finally {
+    rmSync(state, { recursive: true, force: true })
+  }
 })
 
 test('the config lives where XDG says, unless told otherwise', () => {

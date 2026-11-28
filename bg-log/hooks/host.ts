@@ -31,6 +31,28 @@ export async function workspaceCli($: $T): Promise<string | null> {
   return cli === '' ? null : cli
 }
 
+/** How long a session that starts waits for the workspace to bind, in 0.5 s steps. */
+const JOIN_TRIES = 20
+
+/**
+ * Adds this plugin to the tmux workspace's registry (`plugin add`), so the
+ * workspace has its block: from the folder Claude Code keeps the plugin in
+ * now, a new one after each update. The workspace may bind a moment after
+ * this session starts, so this waits for it a while; outside tmux, or with no
+ * workspace, it does nothing. Adding the same folder again changes nothing.
+ */
+export async function joinWorkspace($: $T): Promise<void> {
+  if ((await tmuxHost($)) === null) return
+  for (let i = 0; i < JOIN_TRIES; i++) {
+    const cli = await workspaceCli($)
+    if (cli !== null) {
+      await $.process.run(['sh', cli, 'plugin', 'add', $.plugin.root], { timeoutMs: 15000 })
+      return
+    }
+    await $.clock.sleep(500)
+  }
+}
+
 export function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`
 }
