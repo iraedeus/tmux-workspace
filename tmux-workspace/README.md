@@ -65,6 +65,15 @@ tmux-workspace adapter install codex   # then trust them in Codex: /hooks
 Then Codex started in tmux, plain `codex`, attaches its pane, sends
 `git.change` and `turn.end`, and fills the plan block from its `update_plan`.
 
+Antigravity CLI (`agy`) has one too, an entry in its `~/.gemini/config/hooks.json`:
+
+```sh
+tmux-workspace adapter install antigravity
+```
+
+agy started in tmux attaches its pane, sends `git.change` and `turn.end`, and
+detaches once it ends.
+
 ## Keys and mouse
 
 `prefix W` (`Ctrl+B`, then `Shift+W`) opens the menu. It is built each time it
@@ -173,7 +182,7 @@ block whose `show` lists it, at its `event_place`. The bundled mods send:
 | `task.start` | the agent started a background command | bg-log |
 | `git.change` | git changed: the agent ran git | git-map |
 | `plan.new` | the agent made a new plan | the Claude Code and Codex adapters |
-| `turn.end` | the agent ended its turn: your move | the Codex adapter |
+| `turn.end` | the agent ended its turn: your move | the Codex and Antigravity adapters |
 
 Any other name is an event too: lowercase words joined by dots, as
 `build.failed`. A plugin or a script sends it the same way, and a block lists

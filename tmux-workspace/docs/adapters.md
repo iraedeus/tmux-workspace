@@ -11,6 +11,7 @@ any language.
 |---|---|---|
 | Claude Code | [`adapters/claude-code`](../adapters/claude-code), this plugin's mod | Claude Code's session and tool events |
 | Codex | [`adapters/codex`](../adapters/codex), hooks in Codex's `hooks.json` | Codex's hooks: session, tool calls, turns |
+| Antigravity | [`adapters/antigravity`](../adapters/antigravity), an entry in `~/.gemini/config/hooks.json` | agy's hooks: start, tool calls, turns; its process for the end |
 | any CLI | `tmux-workspace run -- <command>` | the agent's process and its repository |
 
 ## What an adapter does
@@ -111,6 +112,11 @@ this order, by:
    With several there, a starting session takes the newest; another call
    finds none rather than the wrong one.
 
+If `/hooks` in Codex does not list the four hooks after installing, Codex's
+app server may still have the hooks it read when it started: restart it
+with `codex app-server daemon restart` (it ends the Codex sessions open
+now), then start Codex again.
+
 It then talks to the tmux server that pane is on. 3 and 4 read `/proc`, so
 on systems without it only 1 and 2 work. Each call leaves a line in
 `~/.local/state/tmux-workspace/codex/hook.log` (the last 200): the hook, the
@@ -120,12 +126,39 @@ pane and how it was found, what it did, how long it took, and any error.
 git.change whoever runs git, the hooks for the rest. Both attach and both
 detach, and each counts once (see below).
 
+## Antigravity
+
+```sh
+tmux-workspace adapter install antigravity   # see them with /hooks in agy
+tmux-workspace adapter remove antigravity
+```
+
+`install` adds one entry, `tmux-workspace`, to Antigravity's global
+`~/.gemini/config/hooks.json`, beside the other entries; `remove` takes it
+out. agy waits for each hook (10 s at most), and reads its stdout: the hook
+answers `{}`, and lets a Stop through.
+
+| agy hook | The workspace |
+|---|---|
+| `SessionStart` | `attach --agent antigravity`, and a waiter that detaches once agy ends |
+| `PostToolUse` `run_command` running git | `git.change` |
+| `Stop` | `turn.end` |
+
+agy sends no end of session, so the hook leaves a waiter, in a process
+session of its own, that looks at agy's process each second and detaches
+the pane once it is gone (one per pane; it ends by itself if the pane is
+detached some other way). agy has no plan tool for the plan block, and
+writes no background command's output to a file for bg-log. The pane is
+found as for Codex, with agy's TUI for Codex's; each call leaves a line in
+`~/.local/state/tmux-workspace/antigravity/hook.log`.
+
 ## Writing one
 
 - Find the agent's pane: `$TMUX_PANE` in the agent's environment. Outside
   tmux there is no workspace: do nothing.
 - Attach once at the start, detach once at the end. An agent with no end
-  event can be wrapped by `run`, which detaches for it.
+  event can be wrapped by `run`, which detaches for it, or have
+  `detachAfter` (`src/detachAfter.ts`) wait for its process.
 - Write files in a folder of the adapter's own, one per session, and hand
   each over once with `--set` before the event that needs it.
 - Keep to the event names of the README where they fit; name the rest after
