@@ -1,0 +1,20 @@
+# The plan block: the agent's plan as a checklist, from the plan.json its
+# adapter hands over as {plan} (docs/formats.md).
+
+[plugin]
+name = "plan"
+description = "The agent's plan as a checklist"
+api = 1
+
+[[block]]
+name = "plan"
+cmd = "{root}/plan --pane {main} --plan {plan}"
+key = "p"
+order = 20
+place = "right"        # by its key and in layouts: between git-map and bg-log
+share = "30%"
+show = ["plan.new"]    # shows when the agent makes a new plan,
+event_place = "float"  # floating then, at the top right
+anchor = "top-right"
+width = 56
+height = 14

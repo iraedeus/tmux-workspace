@@ -172,7 +172,7 @@ floating pane in the middle, which its borders resize, and docks back into a
 split beside the agent:
 
 ```sh
-tmux split-window -h -l 46 "$PLUGIN/blocks/agents --cwd $PWD --pane $TMUX_PANE"
+tmux split-window -h -l 46 "$PLUGIN/plugins/agents-map/agents --cwd $PWD --pane $TMUX_PANE"
 ```
 
 It shows the work you pinned with `w`, else the one the agent last opened a
@@ -293,7 +293,7 @@ commands up once they start.
 In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{agent}` which agent
 it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{root}` the
 folder of the plugin that brought the block, `{blocks}` the folder of the
-bundled blocks, and any value a mod hands over (bg-log hands over `{state}`).
+blocks older configs name (`{blocks}/plan`, `{blocks}/agents` still work), and any value a mod hands over (bg-log hands over `{state}`).
 Values are quoted for the shell.
 
 Colours are terminal colour names (`green`, `brightblack`, `colour111`), so the

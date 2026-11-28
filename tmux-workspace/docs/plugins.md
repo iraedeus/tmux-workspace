@@ -39,7 +39,8 @@ plugin out rather than guess at it.
 
 ## Where plugins come from
 
-The plugins in `plugins/` next to the `tmux-workspace` command come with it.
+The plugins in `plugins/` next to the `tmux-workspace` command come with it:
+`plan` and `agents-map`.
 A config with `defaults = false` in `[workspace]` stands alone: neither the
 default config nor these go under it.
 

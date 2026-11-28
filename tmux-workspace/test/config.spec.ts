@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { canonicalEvent, ConfigError, DEFAULT_CONFIG, isEventName, parseConfig, userConfigPath } from '../src/config.ts'
+import { canonicalEvent, ConfigError, isEventName, parseConfig, userConfigPath } from '../src/config.ts'
+import { loadConfig } from '../src/load.ts'
+import { BUNDLED } from '../src/plugins.ts'
 
 test('fills what a block leaves out', () => {
   const { look, blocks, layouts } = parseConfig('[[block]]\nname = "git-map"\ncmd = "gitmap"')
@@ -107,19 +110,20 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
   }
 })
 
-test('the default config reads', () => {
-  const { blocks, layouts } = parseConfig(readFileSync(DEFAULT_CONFIG, 'utf8'))
+test('the default config and the bundled plugins give the blocks and layouts as before', () => {
+  const { config, warnings } = loadConfig({ TMUX_WORKSPACE_CONFIG: '/nowhere/config.toml' })
+  assert.deepEqual(warnings, [])
   assert.deepEqual(
-    blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined]),
+    config.blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined, b.plugin]),
     [
-      ['git-map', 'right', undefined, 'g', true],
-      ['plan', 'right', 'float', 'p', false],
-      ['bg-log', 'right', 'float', 'b', false],
-      ['agents-map', 'left', undefined, 'a', true],
+      ['git-map', 'right', undefined, 'g', true, undefined],
+      ['plan', 'right', 'float', 'p', false, 'plan'],
+      ['bg-log', 'right', 'float', 'b', false, undefined],
+      ['agents-map', 'left', undefined, 'a', true, 'agents-map'],
     ],
   )
   assert.deepEqual(
-    layouts.map(l => [l.key, l.name, l.blocks]),
+    config.layouts.map(l => [l.key, l.name, l.blocks]),
     [
       ['1', 'focus', []],
       ['2', 'git', ['git-map']],
@@ -127,6 +131,9 @@ test('the default config reads', () => {
       ['4', 'work', ['git-map', 'plan', 'bg-log']],
     ],
   )
+  const plan = config.blocks.find(b => b.name === 'plan')
+  assert.equal(plan?.root, join(BUNDLED, 'plan'))
+  assert.ok(existsSync(join(BUNDLED, 'plan', 'plan')) && existsSync(join(BUNDLED, 'agents-map', 'agents')))
 })
 
 test('the config lives where XDG says, unless told otherwise', () => {

@@ -20,7 +20,9 @@ active = "green"       # terminal colour names: the colours come from the termin
 inactive = "brightblack"
 menu_border = "rounded"
 
-# Blocks with the same place share one strip, stacked by `order`.
+# Blocks with the same place share one strip, stacked by `order`. The plan
+# and agents-map blocks are bundled plugins (plugins/plan, plugins/agents-map);
+# your config changes them by name like any other.
 
 [[block]]
 name = "git-map"
@@ -32,19 +34,6 @@ place = "right"        # right | left | top | bottom | float | modal
 size = "35%"           # the strip's width
 width = 48             # the floating box
 height = 12
-
-[[block]]
-name = "plan"
-order = 20
-cmd = "{blocks}/plan --pane {main} --plan {plan}"
-key = "p"
-place = "right"        # by its key and in layouts: between git-map and bg-log
-share = "30%"
-show = ["plan.new"]    # shows when the agent makes a new plan,
-event_place = "float"  # floating then, at the top right
-anchor = "top-right"
-width = 56
-height = 14
 
 [[block]]
 name = "bg-log"
@@ -61,20 +50,6 @@ height = 12
 margin_y = 5           # clear of the agent's prompt
 # Shown by a command it closes 8 s after the last one ends, while it floats;
 # dock it (x) to keep it.
-
-[[block]]
-name = "agents-map"
-order = 40
-cmd = "{blocks}/agents --cwd {cwd} --pane {main}"
-float_cmd = "{blocks}/agents --cwd {cwd} --pane {main} --float"   # floating: both graphs across
-key = "a"
-place = "left"         # a strip of its own: the stages and the subtasks of one stage
-size = 46              # columns
-anchor = "centre"      # floating: in the middle
-width = 72
-height = 12
-# The plans the stage-pipeline skills keep in .agents: f in the block floats
-# or docks it, w picks the work.
 
 # Layouts: the menu's 1 to 9, `/ws layout <name>` from the prompt.
 

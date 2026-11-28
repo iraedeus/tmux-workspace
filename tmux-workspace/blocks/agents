@@ -1,4 +1,4 @@
 #!/bin/sh
-# The works planned in .agents as a workspace block: stages and subtasks with their states.
+# Kept for configs that name {blocks}/agents: the block is the agents-map plugin's now.
 here=$(dirname "$(readlink -f "$0")")
-exec node --experimental-strip-types --no-warnings "$here/../src/agentsBlock.ts" "$@"
+exec "$here/../plugins/agents-map/agents" "$@"

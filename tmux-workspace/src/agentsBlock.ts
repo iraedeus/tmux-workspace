@@ -270,7 +270,7 @@ function openSpec(): void {
   view(file, (at < 0 ? Math.max(0, lines.findIndex(l => word.test(l))) : at) + 1)
 }
 
-const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'blocks', 'agents')
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'agents-map', 'agents')
 
 /** This block's command line, docked or floating. */
 function selfCommand(float: boolean): string {

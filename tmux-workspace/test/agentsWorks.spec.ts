@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import { findWorks, loadWork, loadWorks } from '../src/agents/works.ts'
 
-const block = join(dirname(fileURLToPath(import.meta.url)), '..', 'blocks', 'agents')
+const block = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'agents-map', 'agents')
 
 function repo(files: Record<string, string> | ((head: string) => Record<string, string>)): { root: string; head: string } {
   const root = mkdtempSync(join(tmpdir(), 'agents-map-'))

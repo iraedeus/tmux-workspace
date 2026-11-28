@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-const BLOCK = join(dirname(fileURLToPath(import.meta.url)), '..', 'blocks', 'agents')
+const BLOCK = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'agents-map', 'agents')
 const SOCKET = `agents-map-test-${process.pid}`
 const repo = mkdtempSync(join(tmpdir(), 'agents-map-block-'))
 // Stands for Typora: notes the file it was asked to show.
