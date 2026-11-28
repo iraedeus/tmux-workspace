@@ -5,10 +5,12 @@ a split beside the agent, a floating window, or a modal one over everything,
 with keys, a menu, the mouse and layouts. It follows Claude Code, Codex and
 Antigravity (`agy`) through their hooks, and any other CLI through `run`.
 
-![Claude Code in tmux: git-map's commit graph on the right, the other agents in the border](assets/main.png)
+![Claude Code in tmux commits on a branch; git-map on the right follows it; the menu shows a block, agents-status lists the agents](assets/demo.gif)
 
-Here git-map draws the commit graph on the right, and agents-status puts the
-other agents in the agent's border: Codex works (◐), agy waits for you (●). Both are
+Here Claude Code commits on a new branch and git-map, on the right, draws it
+at once; agents-status puts the other agents in the agent's border (Codex
+works ◐, agy waits for you ●) and lists them all on `j`; `prefix W` opens the
+menu, and `t` shows [the first block](#your-first-block) below. Both are
 plugins: tmux-workspace brings no block of its own. Your config places the
 plugins' blocks, and any program is a block in one `[[block]]`.
 
