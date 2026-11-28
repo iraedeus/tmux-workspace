@@ -38,7 +38,7 @@ function program(command: string): string {
 
 /** A hook log's line: when, which call, what it found and did, and any error. */
 function parseLog(line: string): { at: string; event: string; pane: string; error?: string } {
-  const m = /^(\S+) (\S+)(?: \S+)? pane (\S+) by \S+ -> .*?\d+ms(?: error: (.*))?$/.exec(line)
+  const m = /^(\S+) (\S+)(?: \S+)*? pane (\S+) by \S+ -> .*?\d+ms(?: error: (.*))?$/.exec(line)
   return m === null ? { at: '', event: '', pane: '' } : { at: m[1] ?? '', event: m[2] ?? '', pane: m[3] ?? '', ...(m[4] === undefined ? {} : { error: m[4] }) }
 }
 

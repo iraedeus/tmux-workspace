@@ -129,6 +129,16 @@ export function agentPid(cwd: string, isTui: (p: Proc) => boolean): number | nul
 }
 
 /** The lines hook.log keeps: the newest LOG_LINES once it has grown to twice that. */
+/**
+ * The fields of a hook call that decide what it does, for its line in
+ * hook.log: ` source=startup`, ` reason=clear`; none when the call has none.
+ */
+export function callFields(call: Readonly<Record<string, unknown>>): string {
+  return ['source', 'reason']
+    .flatMap(k => (typeof call[k] === 'string' && call[k] !== '' ? [` ${k}=${String(call[k]).replace(/\s+/g, '_')}`] : []))
+    .join('')
+}
+
 const LOG_LINES = 200
 
 /**

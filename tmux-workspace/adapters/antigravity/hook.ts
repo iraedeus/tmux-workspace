@@ -10,7 +10,7 @@ import { run } from '../../src/cli.ts'
 import { runner } from '../../src/tmux.ts'
 import type { Tmux } from '../../src/tmux.ts'
 import { detachAfter } from '../lib/detachAfter.ts'
-import { agentPid, findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
+import { agentPid, callFields, findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
 import { folderOf, isAgyTui, whatToDo } from './antigravity.ts'
 import type { AgyCall } from './antigravity.ts'
 
@@ -51,7 +51,7 @@ export function handle(event: string, call: AgyCall, env: NodeJS.ProcessEnv = pr
   } finally {
     const what = action.kind === 'event' ? `event ${action.name}` : action.kind
     const tool = call.toolCall?.name === undefined ? '' : ` ${call.toolCall.name}`
-    hookLog(dirOf(env), `${new Date(start).toISOString()} ${event || call.hookEventName || '?'}${tool} pane ${found} -> ${what} ${Date.now() - start}ms${note}`)
+    hookLog(dirOf(env), `${new Date(start).toISOString()} ${event || call.hookEventName || '?'}${tool}${callFields(call)} pane ${found} -> ${what} ${Date.now() - start}ms${note}`)
   }
 }
 

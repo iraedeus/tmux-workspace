@@ -120,3 +120,13 @@ test('the help names the adapters adapter install puts in place; without the lis
   assert.match(run(['help'], t, ADAPTERS), /adapter install\|remove codex\|antigravity\n.*\n {22}take them out \(Codex: \$CODEX_HOME, default ~\/\.codex;\n {22}Antigravity: ~\/\.gemini\/config\)\n/)
   assert.match(run(['help'], t), /adapter install\|remove <adapter>\n.*\n {22}take them out\n/)
 })
+
+test("doctor reads hook.log's lines with the call's fields and without", () => {
+  const hook = '/opt/ws/adapters/codex/hook'
+  const base = { present: true, hooksPath: '/h/hooks.json', hook, hooks: [`'${hook}'`] }
+  for (const start of ['2026-11-28T10:00:00.000Z SessionStart pane %3 by env -> attach 40ms', '2026-11-28T10:00:00.000Z SessionStart source=startup pane %3 by env -> attach 40ms', '2026-11-28T10:00:00.000Z SessionStart Bash source=startup reason=x pane %3 by env -> attach 40ms']) {
+    assert.equal(codex.doctor.lines({ ...base, log: [start] }, core)[0]?.text, 'Codex: hooks run; the last start attached %3 (2026-11-28T10:00:00.000Z)', start)
+  }
+  const failed = '2026-11-28T10:00:00.000Z SessionStart source=resume pane %3 by session -> attach 40ms error: no server'
+  assert.equal(codex.doctor.lines({ ...base, log: [failed] }, core)[0]?.text, 'Codex: the last start failed: no server')
+})

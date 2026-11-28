@@ -111,3 +111,22 @@ test('install adds its hooks to Codex\'s hooks.json, keeping the others; remove 
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test("hook.log keeps what the call's decision rests on: a start's source, an end's reason", async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { handle } = await import('../adapters/codex/hook.ts')
+  const state = mkdtempSync(join(tmpdir(), 'tmux-workspace-codex-log-'))
+  try {
+    // A pane on a server the stand-in answers for: nothing is attached, so detach does nothing.
+    const env = { XDG_STATE_HOME: state, TMUX: '/none,1,0', TMUX_PANE: '%9', TMUX_WORKSPACE_CONFIG: join(state, 'none.toml') }
+    handle({ hook_event_name: 'SessionStart', source: 'clear', session_id: 's1' }, env, () => '')
+    handle({ hook_event_name: 'SessionEnd', reason: 'other', session_id: 's1' }, env, () => '')
+    const lines = readFileSync(join(state, 'tmux-workspace', 'codex', 'hook.log'), 'utf8').trim().split('\n')
+    assert.match(lines[0] ?? '', /^\S+ SessionStart source=clear pane - -> nothing \d+ms$/)
+    assert.match(lines[1] ?? '', /^\S+ SessionEnd reason=other pane %9 by env -> detach \d+ms$/)
+  } finally {
+    rmSync(state, { recursive: true, force: true })
+  }
+})
