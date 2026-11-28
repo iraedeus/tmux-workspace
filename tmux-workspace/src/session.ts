@@ -28,9 +28,10 @@ function leavings(keep: string): { screen: string; status: string } {
 
 /**
  * The tmux command lines that run `s`: the session, started detached at the
- * terminal's size; the agent's pane kept once it dies, with a hook that
- * writes its text and exit status into `keep` and ends the session; then the
- * attach. Apart, so no argument of the agent's is read as tmux's `;`.
+ * terminal's size, with in the same command its pane kept once it dies and a
+ * hook that writes its text and exit status into `keep` and ends the
+ * session, so an agent that ends at once leaves them too; then the attach.
+ * An argument of the agent's ending in `;` is escaped, not read as tmux's.
  */
 export function sessionCommands(s: Session, size: readonly [number, number], keep: string): string[][] {
   const { screen, status } = leavings(keep)
@@ -41,8 +42,13 @@ export function sessionCommands(s: Session, size: readonly [number, number], kee
     `${server} kill-session -t '#{session_id}'`,
   ].join('; ')
   return [
-    [...s.socket, 'new-session', '-d', '-s', s.name, '-x', String(size[0]), '-y', String(size[1]), '-c', s.cwd, ...s.env, '--', ...s.command.map(literal)],
-    [...s.socket, 'set-option', '-p', '-t', s.name, 'remain-on-exit', 'on', ';', 'set-option', '-p', '-t', s.name, 'remain-on-exit-format', '', ';', 'set-hook', '-t', s.name, 'pane-died', `run-shell ${tmuxQuote(save)}`],
+    [
+      ...s.socket,
+      ...['new-session', '-d', '-s', s.name, '-x', String(size[0]), '-y', String(size[1]), '-c', s.cwd, ...s.env, '--', ...s.command.map(literal), ';'],
+      ...['set-option', '-p', '-t', s.name, 'remain-on-exit', 'on', ';'],
+      ...['set-option', '-p', '-t', s.name, 'remain-on-exit-format', '', ';'],
+      ...['set-hook', '-t', s.name, 'pane-died', `run-shell ${tmuxQuote(save)}`],
+    ],
     [...s.socket, 'attach-session', '-t', s.name],
   ]
 }
@@ -64,13 +70,13 @@ export function runSession(s: Session, env: NodeJS.ProcessEnv): number {
   const keep = mkdtempSync(join(tmpdir(), 'tmux-workspace-session-'))
   try {
     const size: [number, number] = [process.stdout.columns || 80, process.stdout.rows || 24]
-    const [start = [], setup = [], attach = []] = sessionCommands(s, size, keep)
+    const [start = [], attach = []] = sessionCommands(s, size, keep)
     const started = spawnSync('tmux', start, { stdio: ['ignore', 'inherit', 'inherit'], env })
     if (started.error !== undefined) throw new Error(`tmux: ${started.error.message}`)
     if (started.status !== 0) return started.status ?? 1
-    spawnSync('tmux', setup, { stdio: 'ignore', env })
-    const attached = spawnSync('tmux', attach, { stdio: 'inherit', env })
     const { screen, status } = leavings(keep)
+    // An agent that ended at once took its session with it: nothing to attach to.
+    const attached = existsSync(status) ? { status: 0 } : spawnSync('tmux', attach, { stdio: 'inherit', env })
     // No terminal to attach to (no TERM, say): the agent would go on out of sight.
     if (attached.status !== 0 && !existsSync(screen)) spawnSync('tmux', [...s.socket, 'kill-session', '-t', s.name], { stdio: 'ignore', env })
     if (existsSync(screen)) {

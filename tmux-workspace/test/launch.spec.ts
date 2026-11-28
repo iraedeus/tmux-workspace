@@ -96,10 +96,14 @@ test('launch from a terminal starts the agent in a session on the server; a plai
 })
 
 test("a session's commands: started detached at the terminal's size, its pane kept to save what it leaves, then attached", () => {
-  const [start, setup, attach] = sessionCommands({ socket: ['-L', 's'], name: 'codex-42', cwd: '/w', env: [], command: ['codex', 'a;'] }, [100, 30], '/k')
-  assert.deepEqual(start, ['-L', 's', 'new-session', '-d', '-s', 'codex-42', '-x', '100', '-y', '30', '-c', '/w', '--', 'codex', 'a\\;'])
-  assert.deepEqual(setup?.slice(0, 19), ['-L', 's', 'set-option', '-p', '-t', 'codex-42', 'remain-on-exit', 'on', ';', 'set-option', '-p', '-t', 'codex-42', 'remain-on-exit-format', '', ';', 'set-hook', '-t', 'codex-42'])
-  assert.match(setup?.[20] ?? '', /^run-shell ".*capture-pane .*> '?\/k\/screen'?.*pane_dead_status.*> '?\/k\/status'?.*kill-session/)
+  const [start, attach] = sessionCommands({ socket: ['-L', 's'], name: 'codex-42', cwd: '/w', env: [], command: ['codex', 'a;'] }, [100, 30], '/k')
+  assert.deepEqual(start?.slice(0, 34), [
+    ...['-L', 's', 'new-session', '-d', '-s', 'codex-42', '-x', '100', '-y', '30', '-c', '/w', '--', 'codex', 'a\\;', ';'],
+    ...['set-option', '-p', '-t', 'codex-42', 'remain-on-exit', 'on', ';'],
+    ...['set-option', '-p', '-t', 'codex-42', 'remain-on-exit-format', '', ';'],
+    ...['set-hook', '-t', 'codex-42', 'pane-died'],
+  ])
+  assert.match(start?.[34] ?? '', /^run-shell ".*capture-pane .*> '?\/k\/screen'?.*pane_dead_status.*> '?\/k\/status'?.*kill-session/)
   assert.deepEqual(attach, ['-L', 's', 'attach-session', '-t', 'codex-42'])
   assert.equal(leftText('one\n\x1b[1mtwo\x1b[0m\n\x1b[0m  \n\n'), 'one\n\x1b[1mtwo\x1b[0m')
 })
