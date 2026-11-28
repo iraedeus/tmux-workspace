@@ -11,6 +11,7 @@ import { basename } from 'node:path'
 
 import { CLI, parseArgs, run, runner } from './cli.ts'
 import { watchGit } from './gitWatch.ts'
+import { serverArgs } from './launch.ts'
 import { WorkspaceError } from './workspace.ts'
 
 /** The agent's name from its command: `codex` for `/usr/bin/codex`. */
@@ -35,7 +36,7 @@ export async function runAgent(argv: readonly string[], env: NodeJS.ProcessEnv =
 
   if (!env.TMUX || !env.TMUX_PANE) {
     // A tmux session to run in; the same command does the rest from inside it.
-    const socket = env.TMUX_WORKSPACE_SOCKET ? ['-L', env.TMUX_WORKSPACE_SOCKET] : []
+    const socket = serverArgs(env)
     const inner = [CLI, 'run', '--agent', agent, ...(args.noGit ? ['--no-git'] : []), '--', ...command]
     const res = spawnSync('tmux', [...socket, 'new-session', '-c', process.cwd(), '--', ...inner], { stdio: 'inherit', env })
     if (res.error !== undefined) throw new WorkspaceError(`run outside tmux starts a tmux session: ${res.error.message}`)

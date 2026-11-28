@@ -13,6 +13,7 @@ import type { EventRecord } from './events.ts'
 import { loadConfig } from './load.ts'
 import { addPlugin, registryPath, removePlugin } from './registry.ts'
 import { spawn, spawnDone } from './spawn.ts'
+import { SOCKET } from './launch.ts'
 import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
 import { installCodex, removeCodex } from '../adapters/codex/install.ts'
 import { withLock } from './lock.ts'
@@ -94,6 +95,11 @@ const USAGE = `usage: tmux-workspace <command> [options]
   keys [--wait]       every key the config gives
   bind                set the look and prefix + key → menu
   unbind              put the look and the key back as they were
+  launch <agent> [args…]
+                      the agent from a terminal, in a session of its own on
+                      the workspace's tmux server (socket tmux-workspace),
+                      kept out of sight; inside tmux, or for a subcommand
+                      that is no session (codex exec, claude -p), as it is
   spawn <branch>      an agent in a git worktree of its own beside the
                       repository (../<repo>.<branch>), in a window of its
                       own: the pane's agent, or --agent NAME, or -- <command>
@@ -124,7 +130,8 @@ const INIT_CONFIG = join(ROOT, 'config.init.toml')
 
 
 export function runner(env: NodeJS.ProcessEnv = process.env): Tmux {
-  const socket = env.TMUX_WORKSPACE_SOCKET ? ['-L', env.TMUX_WORKSPACE_SOCKET] : []
+  // Outside tmux, the workspace's own server: the one launch starts agents on.
+  const socket = env.TMUX_WORKSPACE_SOCKET ? ['-L', env.TMUX_WORKSPACE_SOCKET] : env.TMUX ? [] : ['-L', SOCKET]
   return (args, input) => {
     try {
       // env: its TMUX names the server when no socket is given.

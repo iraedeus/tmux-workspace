@@ -6,7 +6,7 @@
 
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { removeHooks as removeAgyHooks } from '../adapters/antigravity/antigravity.ts'
 import { hooksPath as agyHooksPath, installAntigravity, readHooks as readAgyHooks } from '../adapters/antigravity/install.ts'
@@ -14,7 +14,8 @@ import { removeHooks as removeCodexHooks } from '../adapters/codex/codex.ts'
 import { hooksPath as codexHooksPath, installCodex, readHooks as readCodexHooks } from '../adapters/codex/install.ts'
 import { ROOT, stateDir } from './config.ts'
 import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
-import { unbind } from './workspace.ts'
+import { KNOWN_AGENTS } from './launch.ts'
+import { shellQuote, unbind } from './workspace.ts'
 import type { Tmux } from './workspace.ts'
 
 export const SETUP_VERSION = 1
@@ -23,7 +24,7 @@ export const SETUP_VERSION = 1
 export type SetupIo = { ask: (question: string) => Promise<boolean>; say: (text: string) => void }
 
 /** A change setup made: the link it put, or a file as it was (null: not there) and as setup left it. */
-type Change = { kind: 'link'; path: string; target: string } | { kind: 'file'; what: 'tmux.conf' | 'codex' | 'antigravity'; path: string; before: string | null; after: string }
+type Change = { kind: 'link'; path: string; target: string } | { kind: 'file'; what: 'tmux.conf' | 'codex' | 'antigravity' | 'shell' | 'rc'; path: string; before: string | null; after: string }
 
 type Record_ = { version: number; changes: Change[] }
 
@@ -95,6 +96,65 @@ function change(env: NodeJS.ProcessEnv, what: Extract<Change, { kind: 'file' }>[
   writeRecord(env, { version: SETUP_VERSION, changes: [...r.changes.filter(c => !(c.kind === 'file' && c.path === path)), entry] })
 }
 
+/** Where the agents' shell functions go: the workspace's config folder. */
+export function shellFile(env: NodeJS.ProcessEnv): string {
+  return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'tmux-workspace', 'shell.sh')
+}
+
+/** The shell's rc file the source line goes in, by $SHELL: zsh's or bash's; none for another shell. */
+function rcFile(env: NodeJS.ProcessEnv): { shell: string; path?: string } {
+  const shell = basename(env.SHELL ?? '')
+  const home = env.HOME || homedir()
+  if (shell === 'zsh') return { shell, path: join(env.ZDOTDIR || home, '.zshrc') }
+  if (shell === 'bash') return { shell, path: join(home, '.bashrc') }
+  return { shell: shell || 'your shell' }
+}
+
+/** The functions: each agent found, handed to launch. */
+function shellScript(agents: readonly string[]): string {
+  const cli = shellQuote(CLI)
+  return [
+    "# tmux-workspace: an agent started from a terminal goes into a session of its own on the",
+    "# workspace's tmux server, kept out of sight (tmux-workspace launch). Written by",
+    "# tmux-workspace setup; `tmux-workspace setup --undo` takes it away.",
+    ...agents.map(a => `${a}() { ${cli} launch ${a} "$@"; }`),
+    '',
+  ].join('\n')
+}
+
+/** The line in the rc that sources the functions, with a word on what it is. */
+function sourceBlock(file: string): string {
+  return `# tmux-workspace: agents from a terminal on the workspace's tmux server\n[ -f ${shellQuote(file)} ] && . ${shellQuote(file)}\n`
+}
+
+/** Agents started from a terminal on the workspace's server: shell.sh, and its line in the shell's rc. */
+async function shellStep(env: NodeJS.ProcessEnv, io: SetupIo): Promise<void> {
+  const agents = KNOWN_AGENTS.filter(a => onPath(a, env))
+  if (agents.length === 0) return
+  const file = shellFile(env)
+  const rc = rcFile(env)
+  const script = shellScript(agents)
+  const isLine = rc.path !== undefined && (read(rc.path) ?? '').includes(sourceBlock(file))
+  if (read(file) === script && isLine) return
+  if (!(await io.ask(`Start ${agents.join(', ')} from a terminal on the workspace's tmux server, kept out of sight: write ${file}${rc.path === undefined ? '' : ` and source it from ${rc.path}`}?`))) return
+  change(env, 'shell', file, () => {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, script)
+  })
+  if (rc.path === undefined) {
+    io.say(`${rc.shell}: add \`. ${file}\` to its config yourself; setup knows zsh's and bash's`)
+    return
+  }
+  if (!isLine) {
+    const path = rc.path
+    change(env, 'rc', path, () => {
+      const was = read(path) ?? ''
+      writeFileSync(path, `${was}${was === '' || was.endsWith('\n') ? '' : '\n'}${sourceBlock(file)}`)
+    })
+  }
+  io.say(`${agents.join(', ')} from a terminal now start on the workspace's tmux server: open a new terminal, or source ${rc.path}`)
+}
+
 /** setup: asks, and does what the person says yes to; then tells how to add plugins, and what doctor finds. */
 export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): Promise<void> {
   const link = linkPath(env)
@@ -133,6 +193,8 @@ export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): Promi
       io.say(`added the bind line to ${conf}`)
     }
   }
+
+  await shellStep(env, io)
 
   const home = env.HOME || homedir()
   const codexHook = join(ROOT, 'adapters', 'codex', 'hook')
@@ -178,6 +240,8 @@ export async function undoSetup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): P
     if (now === null) continue
     // Changed since setup: only its own part goes.
     if (c.what === 'tmux.conf') writeFileSync(c.path, now.replace(BIND_BLOCK, '').replace(`${BIND_LINE}\n`, ''))
+    else if (c.what === 'shell') rmSync(c.path, { force: true })
+    else if (c.what === 'rc') writeFileSync(c.path, now.replace(sourceBlock(shellFile(env)), ''))
     else if (c.what === 'codex') writeFileSync(c.path, `${JSON.stringify(removeCodexHooks(readCodexHooks(c.path)), null, 2)}\n`)
     else writeFileSync(c.path, `${JSON.stringify(removeAgyHooks(readAgyHooks(c.path)), null, 2)}\n`)
     io.say(`${c.path} changed since setup: took out only setup's part`)

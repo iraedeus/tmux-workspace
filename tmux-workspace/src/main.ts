@@ -4,7 +4,8 @@
 // quiet one still exits 0.
 
 import { runAgent } from './agentRun.ts'
-import { parseArgs, run, runner, watch } from './cli.ts'
+import { CLI, parseArgs, run, runner, watch } from './cli.ts'
+import { runLaunch } from './launch.ts'
 import { createInterface } from 'node:readline/promises'
 
 import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
@@ -38,6 +39,15 @@ function fail(err: unknown, quiet: boolean): void {
 
 function main(): void {
   const argv = process.argv.slice(2).map((a, i) => (i === 0 && a === '--version' ? 'version' : a))
+  if (argv[0] === 'launch') {
+    // The agent's own arguments follow: none of them is this command's.
+    try {
+      process.exitCode = runLaunch(argv.slice(1), CLI)
+    } catch (err) {
+      fail(err, false)
+    }
+    return
+  }
   let quiet = false
   try {
     quiet = parseArgs(argv).quiet

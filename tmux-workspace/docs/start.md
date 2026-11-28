@@ -36,8 +36,9 @@ cd ~/Projects/claude-mods
 ```
 
 It checks tmux and Node, then asks before each step: a link to the command in
-`~/.local/bin`, the line that binds the workspace whenever tmux starts, and
-the adapter of each agent it finds (Codex, agy). `./install.sh --yes` says yes
+`~/.local/bin`, the line that binds the workspace whenever tmux starts,
+starting the agents it finds from a terminal on the workspace's own tmux
+server (below), and the adapter of each agent it finds (Codex, agy). `./install.sh --yes` says yes
 to all; `./install.sh --undo` puts back exactly what it did. To update:
 `git pull`.
 
@@ -48,6 +49,18 @@ tmux-workspace plugin add ~/Projects/claude-mods/git-map
 tmux-workspace plugin add ~/Projects/claude-mods/agents-map
 tmux-workspace plugin add ~/Projects/claude-mods/agents-status
 ```
+
+### Agents from a terminal
+
+Say yes to that question and `claude`, `codex` or `agy` typed in a terminal
+starts in a session of its own on the workspace's tmux server (socket
+`tmux-workspace`), with tmux kept out of sight: it looks as it does without
+tmux, and every agent shares the one server, so the workspace and
+agents-status see them all. `install.sh` writes the functions to
+`~/.config/tmux-workspace/shell.sh` and a line that sources it to `~/.zshrc`
+or `~/.bashrc`; open a new terminal after it. Inside tmux, or for what is no
+session (`codex exec`, `claude -p`), the agent runs as it is. Any agent the
+same way, by hand: `tmux-workspace launch aider --model sonnet`.
 
 ## See that it works
 

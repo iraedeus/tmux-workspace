@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 import { ROOT } from '../src/config.ts'
@@ -20,7 +20,13 @@ function home(): { env: NodeJS.ProcessEnv; tmuxConf: string; codexHooks: string;
   writeFileSync(tmuxConf, 'set -g mouse on\n')
   const codexHooks = join(h, '.codex', 'hooks.json')
   writeFileSync(codexHooks, '{\n    "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "notify-send done" } ] } ] }\n}\n')
-  const env = { HOME: h, PATH: process.env.PATH, XDG_STATE_HOME: join(h, '.local', 'state'), XDG_CONFIG_HOME: join(h, '.config'), CODEX_HOME: join(h, '.codex') }
+  // A PATH of its own: Claude Code and Codex there (stand-ins), agy not; tmux and node for install.sh.
+  const bin = join(h, 'agents')
+  mkdirSync(bin)
+  for (const name of ['claude', 'codex']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name}-ran $*"\n`, { mode: 0o755 })
+  const tools = ['tmux', 'node'].map(n => dirname(execFileSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).trim()))
+  writeFileSync(join(h, '.zshrc'), 'export EDITOR=vim\n')
+  const env = { HOME: h, SHELL: '/bin/zsh', PATH: [bin, ...tools, '/usr/bin', '/bin'].join(':'), XDG_STATE_HOME: join(h, '.local', 'state'), XDG_CONFIG_HOME: join(h, '.config'), CODEX_HOME: join(h, '.codex') }
   return { env, tmuxConf, codexHooks, agyHooks: join(h, '.gemini', 'config', 'hooks.json'), link: join(h, '.local', 'bin', 'tmux-workspace') }
 }
 
@@ -55,7 +61,13 @@ test('yes to all: the command on PATH, the bind line in tmux.conf, the adapters 
   assert.ok(JSON.stringify(codex).includes('notify-send done'), 'its own hook stays')
   assert.ok(JSON.stringify(codex).includes('adapters/codex/hook'))
   assert.ok(readFileSync(h.agyHooks, 'utf8').includes('adapters/antigravity/hook'))
-  assert.equal(answers.asked.length, 4)
+  assert.equal(answers.asked.length, 5)
+  // Agents started from a terminal: a function each, for the agents found, sourced from the shell's rc.
+  const shell = readFileSync(join(h.env.XDG_CONFIG_HOME ?? '', 'tmux-workspace', 'shell.sh'), 'utf8')
+  assert.match(shell, new RegExp(`^claude\\(\\) \\{ '?${CLI}'? launch claude "\\$@"; \\}$`, 'm'))
+  assert.match(shell, /^codex\(\) \{ .* launch codex "\$@"; \}$/m)
+  assert.doesNotMatch(shell, /agy\(\)/)
+  assert.match(readFileSync(join(h.env.HOME ?? '', '.zshrc'), 'utf8'), /^export EDITOR=vim\n[\s\S]*\. .*tmux-workspace\/shell\.sh/)
   assert.match(answers.said.join('\n'), /plugin add/)
 })
 
@@ -72,12 +84,15 @@ test('again: nothing is done twice, nothing is asked that is done', async () => 
 test('undo puts every file back byte for byte, and takes the link and its own record away', async () => {
   const h = home()
   const conf = readFileSync(h.tmuxConf, 'utf8')
+  const zshrc = readFileSync(join(h.env.HOME ?? '', '.zshrc'), 'utf8')
   const codex = readFileSync(h.codexHooks, 'utf8')
   await setup(h.env, io(true), noServer)
   const said = io(true)
   await undoSetup(h.env, said, noServer)
   assert.equal(readFileSync(h.tmuxConf, 'utf8'), conf)
   assert.equal(readFileSync(h.codexHooks, 'utf8'), codex)
+  assert.equal(readFileSync(join(h.env.HOME ?? '', '.zshrc'), 'utf8'), zshrc)
+  assert.equal(existsSync(join(h.env.XDG_CONFIG_HOME ?? '', 'tmux-workspace', 'shell.sh')), false)
   assert.equal(existsSync(h.agyHooks), false, 'it was not there before')
   assert.equal(existsSync(h.link), false)
   assert.equal(existsSync(join(h.env.XDG_STATE_HOME ?? '', 'tmux-workspace', 'setup.json')), false)
@@ -131,4 +146,23 @@ test('install.sh from the clone sets up with --yes, and --undo takes it away', (
   assert.equal(readlinkSync(h.link), CLI)
   execFileSync('sh', [script, '--undo'], { env: h.env, encoding: 'utf8' })
   assert.equal(existsSync(h.link), false)
+})
+
+test('the functions in shell.sh hand the agent to launch, in zsh and in bash: a plain subcommand runs as it is', async () => {
+  const h = home()
+  await setup(h.env, io(true), noServer)
+  const shell = join(h.env.XDG_CONFIG_HOME ?? '', 'tmux-workspace', 'shell.sh')
+  for (const sh of ['zsh', 'bash']) {
+    // The function, not the agent on PATH, takes the name: it hands codex to launch, which runs exec as it is.
+    assert.match(execFileSync(sh, ['-c', `. '${shell}'; type codex`], { env: h.env, encoding: 'utf8' }), /function/, sh)
+    const out = execFileSync(sh, ['-c', `. '${shell}'; codex exec hi`], { env: h.env, encoding: 'utf8' })
+    assert.equal(out.trim(), 'codex-ran exec hi', sh)
+  }
+})
+
+test('a shell it does not know gets no rc line, and says so', async () => {
+  const h = home()
+  const said = io(true)
+  await setup({ ...h.env, SHELL: '/usr/bin/fish' }, said, noServer)
+  assert.match(said.said.join('\n'), /fish: add .*shell\.sh.* yourself/)
 })
