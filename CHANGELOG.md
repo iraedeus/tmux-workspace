@@ -3,7 +3,7 @@
 tmux-workspace's versions; git-map and agents-map keep their own in their
 `workspace.toml` and `.claude-plugin/plugin.json`.
 
-## 0.5.0 — not released yet
+## 0.5.0 — 2026-11-28
 
 - Turns: `turn.start` and `turn.end` from Claude Code, Codex and agy, and
   `agent.ask` when an agent asks you something; `attach` and `detach` in the
