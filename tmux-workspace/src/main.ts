@@ -91,7 +91,7 @@ function main(): void {
       if (failed) process.exitCode = 1
       return
     }
-    if (parseArgs(argv).command === 'watch') {
+    if (parseArgs(argv).command === 'watch' && !parseArgs(argv).path) {
       // Lasts until whoever reads it goes away.
       watch(argv)
       return

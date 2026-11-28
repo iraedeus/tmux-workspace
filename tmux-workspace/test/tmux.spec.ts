@@ -459,6 +459,8 @@ test('attach and detach are written down for watch, with the agent and its folde
   run(['detach', '--main', pane], t)
   const socket = t(['display-message', '-p', '#{socket_path}']).trim()
   const file = join(dir, 'tmux-workspace', 'events', `${socket.replace(/^\/+/, '').replace(/[^A-Za-z0-9_-]+/g, '_')}.jsonl`)
+  // watch --path names that file: a plugin reads it there, not where it guesses.
+  assert.equal(run(['watch', '--path'], t), file)
   const mine = readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { kind: string; main: string; vars: Record<string, string> }).filter(r => r.main === pane)
   assert.deepEqual(mine.map(r => r.kind), ['attach', 'detach'])
   assert.equal(mine[0]?.vars.agent, 'codex')
@@ -502,4 +504,9 @@ test('unbind puts the look and the key back as they were', () => {
   assert.throws(() => t(['list-keys', '-T', 'root', 'M-A']))
   assert.doesNotMatch(t(['show-hooks', '-g', 'window-resized']), /adapt/)
   assert.match(run(['unbind'], t), /nothing was bound/)
+})
+
+test('watch --path with no tmux server says so', () => {
+  const none = runner({ ...process.env, TMUX_WORKSPACE_SOCKET: `ws-none-${process.pid}` })
+  assert.throws(() => run(['watch', '--path'], none), /tmux display-message: .*(no server|error connecting)/)
 })

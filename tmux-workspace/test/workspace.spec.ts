@@ -161,6 +161,7 @@ test('reads the options and the values to hand over', () => {
     noGit: false,
     at: 'centre',
     since: 'now',
+    path: false,
     yes: false,
     undo: false,
     done: false,
@@ -169,6 +170,8 @@ test('reads the options and the values to hand over', () => {
   assert.equal(parseArgs(['setup', '--yes']).yes, true)
   assert.equal(parseArgs(['setup', '--undo']).undo, true)
   assert.equal(parseArgs(['watch', '--since', 'start']).since, 'start')
+  assert.equal(parseArgs(['watch', '--path']).path, true)
+  assert.equal(parseArgs(['watch']).path, false)
   assert.throws(() => parseArgs(['watch', '--since', 'yesterday']), /--since takes now or start/)
   assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)
   assert.throws(() => parseArgs(['show', '--bogus']), /unknown option --bogus/)

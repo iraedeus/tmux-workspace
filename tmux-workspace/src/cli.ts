@@ -79,6 +79,8 @@ const USAGE = `usage: tmux-workspace <command> [options]
   watch               the events and the values handed over, as JSON lines,
                       as they come (--main %N: that pane's only; --since
                       start: what is written already first)
+  watch --path        where this server's events file is, for a plugin that
+                      reads it itself
   plugin add <folder>  add the plugin in that folder (its workspace.toml):
                       its blocks join the config; again from a new folder,
                       it replaces the old one
@@ -168,6 +170,8 @@ type Parsed = {
   noGit: boolean
   /** watch: from the file's start, not from now. */
   since: 'now' | 'start'
+  /** watch: say where the events file is, and go. */
+  path: boolean
   /** setup: yes to every question. */
   yes: boolean
   /** setup: put back what setup did. */
@@ -177,7 +181,7 @@ type Parsed = {
 }
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre', since: 'now', yes: false, undo: false, done: false }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre', since: 'now', path: false, yes: false, undo: false, done: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -200,6 +204,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     else if (a === '--yes') out.yes = true
     else if (a === '--undo') out.undo = true
     else if (a === '--done') out.done = true
+    else if (a === '--path') out.path = true
     else if (a === '--since') {
       const since = value()
       if (since !== 'now' && since !== 'start') throw new WorkspaceError(`--since takes now or start, not "${since}"`)
@@ -381,6 +386,8 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
     if (args.done) return spawnDone(t, { branch, pane })
     return spawn(t, { branch, pane, cli: CLI, ...(args.agent === undefined ? {} : { agent: args.agent }), ...(args.agentCommand === undefined ? {} : { command: args.agentCommand }) })
   }
+  // Before the config: a plugin finds the file even while the config is broken.
+  if (command === 'watch' && args.path) return serverEvents(t)
   if (command === 'version') return `tmux-workspace ${version()} (${ROOT})`
   if (command === 'doctor') return renderDoctor(diagnose(gatherFacts(process.env, t))).text
   if (command === 'init') {
