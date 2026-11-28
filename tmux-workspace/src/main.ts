@@ -3,6 +3,7 @@
 // tells it on the tmux status line; a failure says why the same way, and a
 // quiet one still exits 0.
 
+import { runAgent } from './agentRun.ts'
 import { parseArgs, run, runner } from './cli.ts'
 import { ConfigError } from './config.ts'
 import { WorkspaceError } from './workspace.ts'
@@ -18,11 +19,28 @@ function tell(text: string, ms: number): void {
   }
 }
 
+function fail(err: unknown, quiet: boolean): void {
+  const message = err instanceof WorkspaceError || err instanceof ConfigError ? err.message : String(err)
+  // Quiet runs under run-shell, which answers a non-zero exit with a view of
+  // "returned 1" over the pane, and the pane takes no keys until it is left:
+  // the status line has said why already.
+  if (quiet) tell(message.split('\n')[0] ?? '', 5000)
+  else {
+    process.stderr.write(`tmux-workspace: ${message}\n`)
+    process.exitCode = 1
+  }
+}
+
 function main(): void {
   const argv = process.argv.slice(2)
   let quiet = false
   try {
     quiet = parseArgs(argv).quiet
+    if (parseArgs(argv).command === 'run') {
+      // The agent's run lasts as long as the agent; its exit code is this one's.
+      runAgent(argv).then(code => process.exit(code), (err: unknown) => fail(err, false))
+      return
+    }
     const out = run(argv)
     if (!quiet) {
       if (out !== '') process.stdout.write(`${out}\n`)
@@ -34,15 +52,7 @@ function main(): void {
       process.stdin.once('data', () => process.exit(0))
     }
   } catch (err) {
-    const message = err instanceof WorkspaceError || err instanceof ConfigError ? err.message : String(err)
-    // Quiet runs under run-shell, which answers a non-zero exit with a view of
-    // "returned 1" over the pane, and the pane takes no keys until it is left:
-    // the status line has said why already.
-    if (quiet) tell(message.split('\n')[0] ?? '', 5000)
-    else {
-      process.stderr.write(`tmux-workspace: ${message}\n`)
-      process.exitCode = 1
-    }
+    fail(err, quiet)
   }
 }
 

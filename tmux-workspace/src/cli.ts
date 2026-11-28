@@ -59,6 +59,10 @@ const USAGE = `usage: tmux-workspace <command> [options]
   menu [--wait]       open the menu                 (--pane %N, --client, --at pane);
                       --wait: stay until it closes, then run the choice
   list                the blocks and where they are
+  run -- <cmd…>       run an agent's CLI in this pane with the workspace
+                      around it: attach, git.change from the repository,
+                      detach when it ends; outside tmux, in a new session
+                      (--agent NAME, default the command's; --no-git)
   attach              mark this pane as the agent's, bind, and bring back
                       the project's last layout (or the start layout)
   detach              remember the project's layout, hide the blocks
@@ -73,6 +77,7 @@ options:
   --main %N           the agent's pane (default: the marked one in the window)
   --pane %N           the pane a command acts on (default: the active one)
   --set name=value    a value for {name} in block commands (repeatable)
+  --agent NAME        attach, run: the agent in the pane, {agent} in block commands
   --client NAME       the tmux client to open the menu on
   --at centre|pane    the menu in the middle, or at the pane's top left
   --quiet             answer on the tmux status line (the menu uses it)`
@@ -112,10 +117,16 @@ type Parsed = {
   quiet: boolean
   /** keys: wait for a key before leaving (in a popup). */
   wait: boolean
+  /** attach, run: which agent the pane runs (`claude-code`, `codex`): {agent} in block commands. */
+  agent?: string
+  /** run: the agent's command line, everything after `--`. */
+  agentCommand?: string[]
+  /** run: send no git.change from watching the repository. */
+  noGit: boolean
 }
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, at: 'centre' }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre' }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -123,7 +134,17 @@ export function parseArgs(argv: readonly string[]): Parsed {
       if (v === undefined) throw new WorkspaceError(`${a} needs a value`)
       return v
     }
+    if (a === '--') {
+      out.agentCommand = argv.slice(i + 1)
+      break
+    }
     if (a === '--quiet') out.quiet = true
+    else if (a === '--no-git') out.noGit = true
+    else if (a === '--agent') {
+      const agent = value()
+      if (!/^[a-z][a-z0-9-]*$/.test(agent)) throw new WorkspaceError(`--agent takes a name of lowercase letters, digits and -, not "${agent}"`)
+      out.agent = agent
+    }
     else if (a === '--wait') out.wait = true
     else if (a === '--main') out.main = value()
     else if (a === '--pane') out.pane = value()
@@ -207,6 +228,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       // bind first: on a server too old it refuses, and nothing is marked.
       bind(t, config, CLI, path)
       markMain(t, ctx.main)
+      if (args.agent !== undefined) keepVars(ctx, { agent: args.agent })
       const remembered = projectFile(t, ctx.main)
       if (config.look.remember && existsSync(remembered)) {
         restore(ctx, JSON.parse(readFileSync(remembered, 'utf8')) as SavedBlock[])
@@ -316,6 +338,9 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
           return `${b.key ?? ' '} ${b.name.padEnd(12)} ${where}`
         })
         .join('\n')
+    case 'run':
+      // Long-lived: main runs it (agentRun.ts), not this one-shot dispatch.
+      throw new WorkspaceError('run is started from the command line: tmux-workspace run -- <command>')
     default:
       throw new WorkspaceError(`unknown command "${command}"\n\n${USAGE}`)
   }

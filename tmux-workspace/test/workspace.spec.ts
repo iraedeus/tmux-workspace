@@ -156,12 +156,24 @@ test('reads the options and the values to hand over', () => {
     vars: { state: '/a=b' },
     quiet: false,
     wait: false,
+    noGit: false,
     at: 'centre',
   })
   assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)
   assert.throws(() => parseArgs(['show', '--bogus']), /unknown option --bogus/)
   assert.equal(parseArgs(['--quiet', 'toggle', 'a']).quiet, true)
   assert.equal(parseArgs(['toggle', 'a']).quiet, false)
+})
+
+test('run takes the agent\'s command after --, its options before', () => {
+  const parsed = parseArgs(['run', '--agent', 'codex', '--no-git', '--', 'codex', '--model', 'o4', '--', 'x'])
+  assert.equal(parsed.command, 'run')
+  assert.equal(parsed.agent, 'codex')
+  assert.equal(parsed.noGit, true)
+  assert.deepEqual(parsed.agentCommand, ['codex', '--model', 'o4', '--', 'x'])
+  assert.deepEqual(parsed.rest, [])
+  assert.equal(parseArgs(['attach', '--agent', 'claude-code']).agent, 'claude-code')
+  assert.throws(() => parseArgs(['attach', '--agent', 'Claude Code']), /--agent takes a name of lowercase letters, digits and -/)
 })
 
 test('the workspace needs a tmux server of 3.8 or newer', () => {

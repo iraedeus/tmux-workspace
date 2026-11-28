@@ -305,6 +305,40 @@ test('a session leaves its project\'s layout, and the next one there starts with
   ws('detach')
 })
 
+/** Waits for `ok`, polling; fails after `ms`. */
+async function until(what: string, ok: () => boolean, ms = 8000): Promise<void> {
+  const end = Date.now() + ms
+  while (!ok()) {
+    if (Date.now() > end) assert.fail(`waited for ${what}`)
+    await new Promise(r => setTimeout(r, 100))
+  }
+}
+
+test('run: any agent\'s CLI in a pane, attached; the repository sends git.change; it detaches when the agent ends', async () => {
+  const repo = join(dir, 'repo')
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' })
+  execFileSync('git', ['init', '-q', '-b', 'main', repo])
+  // The agent: waits for a file, then ends with 3.
+  const agent = `${CLI} run --agent probe -- sh -c 'while [ ! -e stop ]; do sleep 0.1; done; exit 3'`
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', '-c', repo, agent]).trim()
+  t(['set-option', '-p', '-t', pane, 'remain-on-exit', 'on'])
+  const opt = (name: string) => t(['show-options', '-p', '-qv', '-t', pane, name]).trim()
+  await until('the pane marked', () => opt('@ws-main') === '1')
+  assert.equal(opt('@ws-var-agent'), 'probe')
+  // A commit, by whoever: log shows on git.
+  writeFileSync(join(repo, 'a.txt'), 'a\n')
+  git('add', 'a.txt')
+  git('commit', '-q', '-m', 'a')
+  await until('log shown by git.change', () => panes(t, pane).some(p => p.block === 'log'))
+  writeFileSync(join(repo, 'stop'), '')
+  await until('the agent ended', () => t(['display-message', '-p', '-t', pane, '#{pane_dead}']).trim() === '1')
+  assert.equal(t(['display-message', '-p', '-t', pane, '#{pane_dead_status}']).trim(), '3')
+  // Detached: its blocks are gone with it.
+  await until('the blocks hidden', () => panes(t, pane).every(p => p.block === ''))
+  t(['kill-window', '-t', pane])
+})
+
 test('unbind puts the look and the key back as they were', () => {
   assert.match(run(['unbind'], t), /back as they were/)
   assert.equal(opt('pane-border-status'), 'off')
