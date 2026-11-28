@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { ConfigError, DEFAULT_CONFIG, parseConfig, userConfigPath } from '../src/config.ts'
+import { canonicalEvent, ConfigError, DEFAULT_CONFIG, isEventName, parseConfig, userConfigPath } from '../src/config.ts'
 
 test('fills what a block leaves out', () => {
   const { look, blocks, layouts } = parseConfig('[[block]]\nname = "git-map"\ncmd = "gitmap"')
@@ -67,6 +67,17 @@ test('reads sizes in cells or percent', () => {
   assert.deepEqual(blocks[0]?.height, { value: 30, isPercent: true })
 })
 
+test('events: the known ones also by their old names, and any name an adapter sends', () => {
+  const { blocks } = parseConfig('[[block]]\nname = "a"\ncmd = "x"\nshow = ["task", "git", "plan", "build.failed", "turn.end"]')
+  assert.deepEqual(blocks[0]?.show, ['task.start', 'git.change', 'plan.new', 'build.failed', 'turn.end'])
+  assert.equal(canonicalEvent('git'), 'git.change')
+  assert.equal(canonicalEvent('git.change'), 'git.change')
+  assert.equal(canonicalEvent('agent.waiting'), 'agent.waiting')
+  assert.equal(isEventName('my-plugin.ready'), true)
+  assert.equal(isEventName('Ready'), false)
+  assert.equal(isEventName('a..b'), false)
+})
+
 test('a typo is an error naming the key, not a block that does nothing', () => {
   const cases: [string, RegExp][] = [
     ['[[block]]\nname = "a"\ncmd = "x"\nplcae = "float"', /\[\[block\]\] "a"\.plcae: is not a setting/],
@@ -76,7 +87,8 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
     ['[[block]]\nname = "a"\ncmd = "x"\nkey = "g"\n[[block]]\nname = "b"\ncmd = "y"\nkey = "g"', /"b"\.key: is taken/],
     ['[[block]]\nname = "a"\ncmd = "x"\n[[block]]\nname = "a"\ncmd = "y"', /\.name: is used by two blocks/],
     ['[[block]]\nname = "a"\ncmd = "x"\nsize = "150%"', /\.size: must be a number of cells/],
-    ['[[block]]\nname = "a"\ncmd = "x"\nshow = ["commit"]', /\.show: lists events, of task, git, plan/],
+    ['[[block]]\nname = "a"\ncmd = "x"\nshow = ["Commit!"]', /\.show: "Commit!" is not an event name: lowercase words joined by dots/],
+    ['[[block]]\nname = "a"\ncmd = "x"\nshow = [1]', /\.show: lists events, as strings/],
     ['[workspace]\nborder = "rounded"', /\[workspace\]\.border: must be one of single, double, heavy, simple/],
     ['[workspace]\nkey = "Ww"', /\[workspace\]\.key: must be one key/],
     ['[look]\nkey = "W"', /config\.look: is not a setting/],

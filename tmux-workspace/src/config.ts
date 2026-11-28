@@ -21,8 +21,25 @@ export const BORDERS = ['single', 'double', 'heavy', 'simple'] as const
 /** Menu borders may be rounded. */
 export const MENU_BORDERS = ['single', 'rounded', 'double', 'heavy', 'simple', 'padded', 'none'] as const
 
-/** Events a block can show on: a background command started, Claude ran git, a new plan. */
-export const EVENTS = ['task', 'git', 'plan'] as const
+/**
+ * The events the bundled mods send: a background command started, git
+ * changed, a new plan began. Any other name is allowed: an adapter or a
+ * plugin may send its own.
+ */
+export const EVENTS = ['task.start', 'git.change', 'plan.new'] as const
+
+/** The first names of the known events, kept so older configs and mods still work. */
+const EVENT_ALIASES: Readonly<Record<string, string>> = { task: 'task.start', git: 'git.change', plan: 'plan.new' }
+
+/** An event's name: lowercase words (letters, digits, `-`, `_`) joined by dots. */
+export function isEventName(name: string): boolean {
+  return /^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$/.test(name)
+}
+
+/** The name an event goes by: its full name for an old one, else itself. */
+export function canonicalEvent(name: string): string {
+  return EVENT_ALIASES[name] ?? name
+}
 
 /** Letters the menu keeps for itself; its digits are the layouts'. */
 export const MENU_KEYS = ['x', 'm', 's', 'c']
@@ -193,10 +210,9 @@ export function parseConfig(text: string): Config {
     }
     const showRaw = t.show ?? []
     const show = (Array.isArray(showRaw) ? showRaw : [showRaw]).map(s => {
-      if (typeof s !== 'string' || !(EVENTS as readonly string[]).includes(s)) {
-        fail(`${where}.show`, `lists events, of ${EVENTS.join(', ')}`)
-      }
-      return s
+      if (typeof s !== 'string') fail(`${where}.show`, `lists events, as strings (${EVENTS.join(', ')}, or any other)`)
+      if (!isEventName(s)) fail(`${where}.show`, `"${s}" is not an event name: lowercase words joined by dots`)
+      return canonicalEvent(s)
     })
     const floatCmd = t.float_cmd === undefined ? undefined : str(`${where}.float_cmd`, t.float_cmd)
     blocks.push({

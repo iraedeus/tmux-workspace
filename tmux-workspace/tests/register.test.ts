@@ -96,7 +96,7 @@ test("the agent's plan goes to a file the plan block follows; a new plan shows t
   expect(JSON.parse(files[file] ?? '{}').items[0].status).toBe('in_progress')
   // A new plan shows the block; an update only hands the file over, so a closed block stays closed.
   expect(cli(runs)).toEqual([
-    ['event', 'plan', '--main', '%7', '--set', `plan=${file}`],
+    ['event', 'plan.new', '--main', '%7', '--set', `plan=${file}`],
     ['set', '--main', '%7', '--set', `plan=${file}`],
   ])
 })

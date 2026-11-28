@@ -77,7 +77,7 @@ export const register: Register = on => {
         await $.fs.write(file, JSON.stringify({ items: after }))
         const pane = await tmuxPane($)
         if (pane !== '') {
-          await ws($, fresh ? ['event', 'plan', '--main', pane, '--set', `plan=${file}`] : ['set', '--main', pane, '--set', `plan=${file}`])
+          await ws($, fresh ? ['event', 'plan.new', '--main', pane, '--set', `plan=${file}`] : ['set', '--main', pane, '--set', `plan=${file}`])
         }
       }
     } catch {

@@ -138,6 +138,25 @@ name = "side"
 blocks = ["git-map", "bg-log"]
 ```
 
+## Events
+
+Something that happened, by name: `tmux-workspace event <name>` shows every
+block whose `show` lists it, at its `event_place`. The bundled mods send:
+
+| Event | When | Sent by |
+|---|---|---|
+| `task.start` | the agent started a background command | bg-log |
+| `git.change` | git changed: the agent ran git | git-map |
+| `plan.new` | the agent made a new plan | the tmux-workspace mod |
+
+Any other name is an event too: lowercase words joined by dots, as
+`build.failed`. A plugin or a script sends it the same way, and a block lists
+it in `show`. The first names, `task`, `git` and `plan`, still work.
+
+```sh
+tmux-workspace event build.failed --set log=/tmp/build.log   # {log} in the block's cmd
+```
+
 ## Config
 
 `tmux-workspace init` copies the default to `~/.config/tmux-workspace/config.toml`
@@ -181,7 +200,7 @@ height = "80%"
 | `width`, `height` | a floating or modal box, borders included | `"50%"`, `"40%"` |
 | `anchor` | a floating box's corner: `top-right`, `bottom-right`, `bottom-left`, `top-left`, `centre` | `top-right` |
 | `margin_x`, `margin_y` | cells kept clear from the window's edges | `1`, `1` |
-| `show` | events it shows on by itself: `task` (Claude started a background command), `git` (Claude ran git), `plan` (Claude made a new plan) | none |
+| `show` | events it shows on by itself (see [Events](#events)) | none |
 
 bg-log by default: its key and the layouts put it in the right strip; a
 background command Claude starts pops it up floating at the bottom right, and
@@ -204,7 +223,7 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
 - The mod runs `attach` when a session starts in tmux (mark the pane, bind),
   `detach` when it ends (hide its blocks), and answers `/ws`.
 - bg-log and git-map look for `@ws-cli`. When it is set, bg-log reports a
-  background command as the `task` event and git-map reports git as `git`,
+  background command as the `task.start` event and git-map reports git as `git.change`,
   and neither opens its own floating window.
 
 ## Undo

@@ -168,6 +168,13 @@ test('an event may show a block somewhere else than its strip: floating', () => 
   ws('hide', 'log')
 })
 
+test('an event by its full name shows the blocks listed under its old one', () => {
+  assert.equal(ws('event', 'git.change'), 'log')
+  ws('hide', 'log')
+  assert.equal(ws('event', 'nobody.listens'), '')
+  assert.throws(() => ws('event', 'Not An Event'), /not an event name/)
+})
+
 test('an event shows its blocks once, floating at their anchor, with the values handed over', () => {
   assert.equal(ws('event', 'task', '--set', 'state=/tmp/a b.json'), 'pop')
   assert.equal(ws('event', 'task'), '')

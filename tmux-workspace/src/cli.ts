@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { ConfigError, DEFAULT_CONFIG, loadConfig, ROOT, userConfigPath } from './config.ts'
+import { ConfigError, DEFAULT_CONFIG, isEventName, loadConfig, ROOT, userConfigPath } from './config.ts'
 import {
   adapt,
   applyLayout,
@@ -52,7 +52,8 @@ const USAGE = `usage: tmux-workspace <command> [options]
   layouts             the layouts by key
   save [name]         remember which blocks are shown and where
   restore [name]      bring back what save remembered
-  event <name>        show the blocks that show on it (task, git, plan)
+  event <name>        show the blocks that show on it (task.start,
+                      git.change, plan.new, or any name a plugin sends)
   set                 keep the --set values for the block commands
   menu [--wait]       open the menu                 (--pane %N, --client, --at pane);
                       --wait: stay until it closes, then run the choice
@@ -258,6 +259,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
     case 'event': {
       const name = rest[0]
       if (name === undefined) throw new WorkspaceError('event needs a name')
+      if (!isEventName(name)) throw new WorkspaceError(`"${name}" is not an event name: lowercase words joined by dots`)
       return onEvent(ctx, name, args.vars).join(', ')
     }
     case 'save': {

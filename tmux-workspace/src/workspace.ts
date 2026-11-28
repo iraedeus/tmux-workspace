@@ -3,7 +3,7 @@
 // restore which are where, and set up the menu and the look. Every tmux call
 // goes through `Tmux`, so the tests can stand in for it.
 
-import { ANCHORS } from './config.ts'
+import { ANCHORS, canonicalEvent } from './config.ts'
 import type { Anchor, Block, Config, Size } from './config.ts'
 import { menuSize } from './menuView.ts'
 import type { MenuItem } from './menuView.ts'
@@ -515,9 +515,10 @@ export function restore(ctx: Context, saved: readonly SavedBlock[]): string[] {
   return shown
 }
 
-/** Shows the blocks that show on `event` and are not up yet. */
-export function onEvent(ctx: Context, event: string, vars: Readonly<Record<string, string>>): string[] {
+/** Shows the blocks that show on `event` (an old name or the full one) and are not up yet. */
+export function onEvent(ctx: Context, name: string, vars: Readonly<Record<string, string>>): string[] {
   keepVars(ctx, vars)
+  const event = canonicalEvent(name)
   const shown: string[] = []
   for (const b of ctx.config.blocks) {
     const at = b.eventPlace === undefined ? undefined : { place: b.eventPlace }

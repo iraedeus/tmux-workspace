@@ -123,7 +123,7 @@ async function onBackground($: $T, sessionId: string, command: string, descripti
   // A tmux workspace places the window itself: tell it a command started.
   const cli = await workspaceCli($)
   if (cli !== null) {
-    await $.process.run(['sh', cli, 'event', 'task', '--main', host.pane, '--set', `state=${await stateFile($)}`], {
+    await $.process.run(['sh', cli, 'event', 'task.start', '--main', host.pane, '--set', `state=${await stateFile($)}`], {
       timeoutMs: 15000,
     })
     return
