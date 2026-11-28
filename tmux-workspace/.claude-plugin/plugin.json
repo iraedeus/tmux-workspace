@@ -1,6 +1,6 @@
 {
   "name": "tmux-workspace",
-  "version": "0.5.0",
+  "version": "0.6.0-alpha",
   "description": "Blocks around a coding agent in tmux: any program in splits, floating and modal panes, from plugins and one config",
   "author": { "name": "iraedeus", "url": "https://github.com/iraedeus" },
   "license": "MIT",
