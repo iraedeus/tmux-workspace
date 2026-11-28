@@ -1,6 +1,7 @@
 // The Claude Code adapter (docs/adapters.md), loaded as this plugin's mod:
 // attaches Claude Code's tmux pane when a session starts, detaches when it
-// ends, and answers /ws.
+// ends, tells the start and the end of each turn and a permission asked
+// (turn.start, turn.end, agent.ask), and answers /ws.
 // Everything in tmux is done by the tmux-workspace command.
 
 import type { EngineInterface, Register } from 'claude-code'
@@ -17,6 +18,13 @@ async function tmuxPane($: $T): Promise<string> {
 
 async function ws($: $T, args: string[]) {
   return $.process.run(['sh', `${$.plugin.root}/cli/tmux-workspace`, ...args], { timeoutMs: 15000 })
+}
+
+/** Sends an event for Claude Code's pane without holding Claude Code up; outside tmux, nothing. */
+function tell($: $T, name: string): void {
+  void tmuxPane($)
+    .then(pane => (pane === '' ? undefined : ws($, ['event', name, '--main', pane])))
+    .catch(() => undefined)
 }
 
 /** The command line /ws runs: the menu, a layout command, or a block to toggle. */
@@ -49,6 +57,25 @@ export const register: Register = on => {
       // tmux is gone already.
     }
     return next(e)
+  })
+
+  on('classic.UserPromptSubmit', async ($, e, next) => {
+    tell($, 'turn.start')
+    return next(e)
+  })
+
+  on('classic.Stop', async ($, e, next) => {
+    const result = await next(e)
+    tell($, 'turn.end')
+    return result
+  })
+
+  // A permission asked is the agent waiting for you; its other notifications
+  // (idle after a turn, say) follow a turn.end already.
+  on('classic.Notification', async ($, e, next) => {
+    const result = await next(e)
+    if (e.notification_type === 'permission_prompt') tell($, 'agent.ask')
+    return result
   })
 
   on('command.run', { command: 'ws' }, async ($, e) => {

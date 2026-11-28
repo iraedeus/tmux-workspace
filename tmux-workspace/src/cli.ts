@@ -372,6 +372,10 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       const isAttached = isMarkedMain(t, ctx.main)
       markMain(t, ctx.main)
       if (args.agent !== undefined) keepVars(ctx, { agent: args.agent })
+      if (!isAttached) {
+        const cwd = t(['display-message', '-p', '-t', ctx.main, '#{pane_current_path}']).trim()
+        record(t, { v: EVENTS_VERSION, kind: 'attach', main: ctx.main, vars: { agent: args.agent ?? '', cwd }, at: Date.now() })
+      }
       if (isAttached) return `${ctx.main} is the agent's pane already`
       const remembered = projectFile(t, ctx.main)
       if (config.look.remember && existsSync(remembered)) {
@@ -393,6 +397,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       }
       const hidden = hideAll(ctx)
       unmarkMain(t, ctx.main)
+      record(t, { v: EVENTS_VERSION, kind: 'detach', main: ctx.main, vars: {}, at: Date.now() })
       return `hid ${hidden.join(', ') || 'nothing'}`
     }
     case 'adapt': {

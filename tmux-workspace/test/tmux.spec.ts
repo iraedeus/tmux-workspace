@@ -453,6 +453,19 @@ test('the Antigravity hook: attach on the start, git from run_command, the end o
   t(['kill-window', '-t', pane])
 })
 
+test('attach and detach are written down for watch, with the agent and its folder', () => {
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-c', dir, '-t', 'test', 'sleep 600']).trim()
+  run(['attach', '--main', pane, '--agent', 'codex'], t)
+  run(['detach', '--main', pane], t)
+  const socket = t(['display-message', '-p', '#{socket_path}']).trim()
+  const file = join(dir, 'tmux-workspace', 'events', `${socket.replace(/^\/+/, '').replace(/[^A-Za-z0-9_-]+/g, '_')}.jsonl`)
+  const mine = readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { kind: string; main: string; vars: Record<string, string> }).filter(r => r.main === pane)
+  assert.deepEqual(mine.map(r => r.kind), ['attach', 'detach'])
+  assert.equal(mine[0]?.vars.agent, 'codex')
+  assert.equal(mine[0]?.vars.cwd, dir)
+  t(['kill-window', '-t', pane])
+})
+
 test('unbind puts the look and the key back as they were', () => {
   assert.match(run(['unbind'], t), /back as they were/)
   assert.equal(opt('pane-border-status'), 'off')

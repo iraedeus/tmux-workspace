@@ -7,9 +7,11 @@ import type { Proc } from '../adapters/lib/panes.ts'
 
 const HOOK = '/opt/tmux workspace/adapters/codex/hook'
 
-test('the hooks it adds: start, end, git from tool calls, the end of a turn', () => {
+test('the hooks it adds: start, end, git from tool calls, a turn\'s start and end, a permission asked', () => {
   const file = addHooks({}, HOOK)
-  assert.deepEqual(Object.keys(file.hooks ?? {}).sort(), ['PostToolUse', 'SessionEnd', 'SessionStart', 'Stop'])
+  assert.deepEqual(Object.keys(file.hooks ?? {}).sort(), ['PermissionRequest', 'PostToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit'])
+  assert.equal(file.hooks?.UserPromptSubmit?.[0]?.hooks[0]?.async, true)
+  assert.equal(file.hooks?.PermissionRequest?.[0]?.hooks[0]?.async, true)
   const start = file.hooks?.SessionStart?.[0]
   assert.equal(start?.matcher, 'startup|resume')
   assert.equal(start?.hooks[0]?.command, `'${HOOK}'`)
@@ -76,6 +78,8 @@ test('what each hook does', () => {
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'SessionStart', source: 'compact' }), { kind: 'nothing' })
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'SessionEnd' }), { kind: 'detach' })
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'Stop' }), { kind: 'event', name: 'turn.end' })
+  assert.deepEqual(whatToDo({ ...base, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }), { kind: 'event', name: 'turn.start' })
+  assert.deepEqual(whatToDo({ ...base, hook_event_name: 'PermissionRequest', tool_name: 'Bash' }), { kind: 'event', name: 'agent.ask' })
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m x' } }), { kind: 'event', name: 'git.change' })
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }), { kind: 'nothing' })
   // There is no plan block: update_plan is nothing to the workspace.

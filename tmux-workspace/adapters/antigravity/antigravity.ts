@@ -16,7 +16,7 @@ export const ENTRY = 'tmux-workspace'
 
 /**
  * The entry: attach on SessionStart, git.change after run_command runs git,
- * turn.end on Stop. agy waits for each, 10 s at most. Antigravity has no end
+ * turn.start on UserPromptSubmit, agent.ask on Notification, turn.end on Stop. agy waits for each, 10 s at most. Antigravity has no end
  * of session: the hook leaves a waiter that detaches once agy ends.
  */
 function ourEntry(hook: string): Record<string, unknown> {
@@ -24,6 +24,8 @@ function ourEntry(hook: string): Record<string, unknown> {
   return {
     SessionStart: [handler('SessionStart')],
     PostToolUse: [{ matcher: '^run_command$', hooks: [handler('PostToolUse')] }],
+    UserPromptSubmit: [handler('UserPromptSubmit')],
+    Notification: [handler('Notification')],
     Stop: [handler('Stop')],
   }
 }
@@ -76,6 +78,10 @@ export function whatToDo(event: string, call: AgyCall): Action {
       return { kind: 'attach' }
     case 'Stop':
       return { kind: 'event', name: 'turn.end' }
+    case 'UserPromptSubmit':
+      return { kind: 'event', name: 'turn.start' }
+    case 'Notification':
+      return { kind: 'event', name: 'agent.ask' }
     case 'PostToolUse':
       return call.toolCall?.name === 'run_command' && isGitCommand(call.toolCall.args?.CommandLine) ? { kind: 'event', name: 'git.change' } : { kind: 'nothing' }
     default:

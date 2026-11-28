@@ -39,7 +39,7 @@ export function installCodex(env: NodeJS.ProcessEnv = process.env, hook = join(R
   writeHooks(path, addHooks(readHooks(path), hook))
   return [
     `added the workspace's hooks to ${path}`,
-    'Codex skips hooks until they are trusted: in Codex, run /hooks and trust the four tmux-workspace ones.',
+    'Codex skips hooks until they are trusted: in Codex, run /hooks and trust the six tmux-workspace ones.',
   ].join('\n')
 }
 

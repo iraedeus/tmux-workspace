@@ -88,3 +88,20 @@ test('the task tools hand the workspace nothing: there is no plan block', async 
   expect(cli(runs)).toEqual([])
   expect(Object.keys(files)).toEqual([])
 })
+
+test('a turn: its start and its end, and a permission asked, are events; other notifications are not', async ($, on) => {
+  const { runs } = engine(on)
+  on('classic.UserPromptSubmit', () => ({}))
+  on('classic.Stop', () => ({}))
+  on('classic.Notification', () => ({}))
+  await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: 'hi', session_id: 's1', transcript_path: '/t', cwd: '/w' } as never)
+  await $.classic.Notification({ hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash', notification_type: 'permission_prompt', session_id: 's1', transcript_path: '/t', cwd: '/w' } as never)
+  await $.classic.Notification({ hook_event_name: 'Notification', message: 'Claude is waiting for your input', notification_type: 'idle_prompt', session_id: 's1', transcript_path: '/t', cwd: '/w' } as never)
+  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's1', transcript_path: '/t', cwd: '/w' } as never)
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(cli(runs)).toEqual([
+    ['event', 'turn.start', '--main', '%7'],
+    ['event', 'agent.ask', '--main', '%7'],
+    ['event', 'turn.end', '--main', '%7'],
+  ])
+})

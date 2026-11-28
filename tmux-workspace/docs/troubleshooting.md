@@ -101,7 +101,7 @@ this one (the command above); Codex then wants them trusted again in
 called them. Start the agent inside tmux and send it a message: Codex starts
 its session, and runs SessionStart, with the first message, not when its
 window opens. Codex runs no hook it has not been told to trust: open `/hooks`
-in Codex and trust the four tmux-workspace ones.
+in Codex and trust the six tmux-workspace ones.
 
 **! …: hooks ran (…) but never SessionStart, so no pane was attached.** Some
 hooks run, the start does not. For Codex this is what a window opened and

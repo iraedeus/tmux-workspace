@@ -71,7 +71,7 @@ If `install.sh` did not add the hooks:
 tmux-workspace adapter install codex
 ```
 
-Start `codex` inside tmux and open `/hooks`: trust the four tmux-workspace
+Start `codex` inside tmux and open `/hooks`: trust the six tmux-workspace
 hooks, then start Codex again. If `/hooks` does not list them, Codex's app
 server still has the hooks it read when it started: `codex app-server daemon
 restart` (it ends the Codex sessions open now), then start Codex again.

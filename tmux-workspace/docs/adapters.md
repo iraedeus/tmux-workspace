@@ -85,9 +85,9 @@ tmux-workspace adapter install codex   # then, in Codex: /hooks, and trust them
 tmux-workspace adapter remove codex
 ```
 
-`install` adds four hooks to Codex's own `hooks.json` (`$CODEX_HOME`, by
+`install` adds six hooks to Codex's own `hooks.json` (`$CODEX_HOME`, by
 default `~/.codex`), next to whatever hooks are there, and `remove` takes
-those four out again. Codex runs no hook it has not been told to trust, so
+those six out again. Codex runs no hook it has not been told to trust, so
 after installing, and after the hook's path changes, open `/hooks` in Codex
 and trust them.
 
@@ -95,6 +95,8 @@ and trust them.
 |---|---|
 | `SessionStart` (`startup`, `resume`) | `attach --agent codex` |
 | `PostToolUse` `Bash` running git | `git.change` |
+| `UserPromptSubmit` | `turn.start` |
+| `PermissionRequest` | `agent.ask` |
 | `Stop` | `turn.end` |
 | `SessionEnd` | `detach` |
 
@@ -116,7 +118,7 @@ this order, by:
    With several there, a starting session takes the newest; another call
    finds none rather than the wrong one.
 
-If `/hooks` in Codex does not list the four hooks after installing, Codex's
+If `/hooks` in Codex does not list the six hooks after installing, Codex's
 app server may still have the hooks it read when it started: restart it
 with `codex app-server daemon restart` (it ends the Codex sessions open
 now), then start Codex again.
@@ -146,6 +148,8 @@ answers `{}`, and lets a Stop through.
 |---|---|
 | `SessionStart` | `attach --agent antigravity`, and a waiter that detaches once agy ends |
 | `PostToolUse` `run_command` running git | `git.change` |
+| `UserPromptSubmit` | `turn.start` |
+| `Notification` | `agent.ask` |
 | `Stop` | `turn.end` |
 
 agy sends no end of session, so the hook leaves a waiter, in a process

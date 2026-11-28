@@ -30,6 +30,8 @@ function ourGroups(hook: string): Record<string, Group> {
     SessionStart: { matcher: 'startup|resume', hooks: [bg] },
     SessionEnd: { hooks: [{ type: 'command', command, timeout: 3 }] },
     PostToolUse: { matcher: '^Bash$', hooks: [bg] },
+    UserPromptSubmit: { hooks: [bg] },
+    PermissionRequest: { hooks: [bg] },
     Stop: { hooks: [bg] },
   }
 }
@@ -91,6 +93,10 @@ export function whatToDo(call: HookCall): Action {
       return { kind: 'detach' }
     case 'Stop':
       return { kind: 'event', name: 'turn.end' }
+    case 'UserPromptSubmit':
+      return { kind: 'event', name: 'turn.start' }
+    case 'PermissionRequest':
+      return { kind: 'event', name: 'agent.ask' }
     case 'PostToolUse': {
       const command = typeof call.tool_input === 'object' && call.tool_input !== null ? (call.tool_input as { command?: unknown }).command : undefined
       return call.tool_name === 'Bash' && isGitCommand(command) ? { kind: 'event', name: 'git.change' } : { kind: 'nothing' }

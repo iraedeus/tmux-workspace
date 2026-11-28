@@ -39,9 +39,9 @@ The workspace learns about the agent from an adapter ([docs/adapters.md](docs/ad
 
 | Agent | Adapter | It sends |
 |---|---|---|
-| Claude Code | this plugin's mod, `adapters/claude-code` | attach, detach |
-| Codex | hooks in Codex's `hooks.json`: `tmux-workspace adapter install codex` | attach, `git.change`, `turn.end`, detach |
-| Antigravity (`agy`) | an entry in `~/.gemini/config/hooks.json`: `tmux-workspace adapter install antigravity` | attach, `git.change`, `turn.end`, detach once agy ends |
+| Claude Code | this plugin's mod, `adapters/claude-code` | attach, `turn.start`, `turn.end`, `agent.ask`, detach |
+| Codex | hooks in Codex's `hooks.json`: `tmux-workspace adapter install codex` | attach, `git.change`, `turn.start`, `turn.end`, `agent.ask`, detach |
+| Antigravity (`agy`) | an entry in `~/.gemini/config/hooks.json`: `tmux-workspace adapter install antigravity` | attach, `git.change`, `turn.start`, `turn.end`, `agent.ask`, detach once agy ends |
 | any CLI | `tmux-workspace run -- <command>` | attach, `git.change` from the repository, detach |
 
 ## Keys and mouse
@@ -141,7 +141,9 @@ block whose `show` lists it, at its `event_place`. What sends them now:
 | Event | When | Sent by |
 |---|---|---|
 | `git.change` | git changed: the agent ran git | git-map, `run`, the Codex and Antigravity adapters |
-| `turn.end` | the agent ended its turn: your move | the Codex and Antigravity adapters |
+| `turn.start` | the agent began a turn: it works | the Claude Code, Codex and Antigravity adapters |
+| `turn.end` | the agent ended its turn: your move | the Claude Code, Codex and Antigravity adapters |
+| `agent.ask` | the agent asks you something, a permission say | the Claude Code, Codex and Antigravity adapters |
 
 Any other name is an event too: lowercase words joined by dots, as
 `build.failed`. A plugin or a script sends it the same way, and a block lists

@@ -11,10 +11,13 @@ import { withLock } from './lock.ts'
 
 export const EVENTS_VERSION = 1
 
-/** An event sent for an agent's pane, or values handed over for it (`set`). */
+/**
+ * An event sent for an agent's pane, values handed over for it (`set`), or
+ * the pane attached (with `agent` and `cwd` in `vars`) or detached.
+ */
 export type EventRecord =
   | { v: number; kind: 'event'; name: string; main: string; vars: Record<string, string>; at: number }
-  | { v: number; kind: 'set'; main: string; vars: Record<string, string>; at: number }
+  | { v: number; kind: 'set' | 'attach' | 'detach'; main: string; vars: Record<string, string>; at: number }
 
 /** The size past which the file starts over. */
 const LIMIT = 256 * 1024
@@ -56,7 +59,7 @@ function isRecord(v: unknown): v is EventRecord {
   const r = v as Partial<EventRecord> | null
   if (r === null || typeof r !== 'object' || typeof r.main !== 'string' || typeof r.at !== 'number') return false
   if (typeof r.vars !== 'object' || r.vars === null) return false
-  return r.kind === 'set' || (r.kind === 'event' && typeof (r as { name?: unknown }).name === 'string')
+  return r.kind === 'set' || r.kind === 'attach' || r.kind === 'detach' || (r.kind === 'event' && typeof (r as { name?: unknown }).name === 'string')
 }
 
 export type WatchOptions = {

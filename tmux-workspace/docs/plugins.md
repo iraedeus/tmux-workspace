@@ -127,7 +127,7 @@ Each line is one JSON record:
 | Field | Means |
 |---|---|
 | `v` | the record's version, 1 |
-| `kind` | `event` for `tmux-workspace event`, `set` for `tmux-workspace set` |
+| `kind` | `event` for `tmux-workspace event`, `set` for `tmux-workspace set`, `attach` and `detach` as an agent's pane is attached (`vars`: `agent`, `cwd`) and detached |
 | `name` | an event's name, the known ones by their full names (`task.start`) |
 | `main` | the agent's pane it was for |
 | `vars` | the `--set` values it carried |

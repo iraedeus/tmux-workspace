@@ -12,7 +12,8 @@ const HOOK = '/opt/tmux workspace/adapters/antigravity/hook'
 test('its hooks are one named entry: the start, git from run_command, the end of a turn', () => {
   const file = addHooks({}, HOOK)
   const mine = file['tmux-workspace'] as Record<string, unknown[]>
-  assert.deepEqual(Object.keys(mine).sort(), ['PostToolUse', 'SessionStart', 'Stop'])
+  assert.deepEqual(Object.keys(mine).sort(), ['Notification', 'PostToolUse', 'SessionStart', 'Stop', 'UserPromptSubmit'])
+  assert.deepEqual(mine.UserPromptSubmit, [{ type: 'command', command: `'${HOOK}' UserPromptSubmit`, timeout: 10 }])
   // The event goes as the command's argument: the input need not name it.
   assert.deepEqual(mine.SessionStart, [{ type: 'command', command: `'${HOOK}' SessionStart`, timeout: 10 }])
   assert.deepEqual(mine.PostToolUse, [{ matcher: '^run_command$', hooks: [{ type: 'command', command: `'${HOOK}' PostToolUse`, timeout: 10 }] }])
@@ -24,6 +25,8 @@ test('what each call does', () => {
   const base = { conversationId: 'c1', workspacePaths: ['/r'] }
   assert.deepEqual(whatToDo('SessionStart', base), { kind: 'attach' })
   assert.deepEqual(whatToDo('Stop', { ...base, terminationReason: 'model_stop', fullyIdle: true }), { kind: 'event', name: 'turn.end' })
+  assert.deepEqual(whatToDo('UserPromptSubmit', base), { kind: 'event', name: 'turn.start' })
+  assert.deepEqual(whatToDo('Notification', base), { kind: 'event', name: 'agent.ask' })
   assert.deepEqual(whatToDo('PostToolUse', { ...base, toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m x', Cwd: '/r' } } }), { kind: 'event', name: 'git.change' })
   assert.deepEqual(whatToDo('PostToolUse', { ...base, toolCall: { name: 'run_command', args: { CommandLine: 'npm test' } } }), { kind: 'nothing' })
   assert.deepEqual(whatToDo('PostToolUse', { ...base, toolCall: { name: 'view_file', args: {} } }), { kind: 'nothing' })
