@@ -4,7 +4,7 @@
 // the block hands it the works and the cursor, and writes the lines.
 
 import { currentNode, currentStage } from './current.ts'
-import { Canvas, cut, drawHorizontal, drawVertical, GLYPH } from './draw.ts'
+import { Canvas, cut, drawHorizontal, drawVertical } from './draw.ts'
 import type { Drawing, Style } from './draw.ts'
 import { graph } from './graph.ts'
 import type { Graph, Item, Node } from './graph.ts'
@@ -181,6 +181,107 @@ export function docked(view: View, width: number, height: number): Canvas {
   const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
   row(c, height - 2, view.message ?? about, view.message === undefined ? 'plain' : 'warn')
   row(c, height - 1, DOCKED_KEYS, 'faint')
+  c.rows.length = Math.max(1, height)
+  return c
+}
+
+/** The cursor `delta` subtasks on, within the stage it is in: the window's ←→. */
+export function moveTask(work: Work, cursor: Cursor | undefined, delta: number): Cursor | undefined {
+  const at = cursor ?? defaultCursor(work)
+  const stage = shownStage(work, at)
+  if (stage === undefined) return at
+  const order = drawn(taskGraph(stage))
+  if (order.length === 0) return { stage: stage.id }
+  const i = order.findIndex(n => n.id === at?.task)
+  const n = order[Math.max(0, Math.min(order.length - 1, i < 0 ? 0 : i + delta))]
+  return n === undefined ? at : { stage: stage.id, task: n.id }
+}
+
+/** The cursor `delta` stages on, at that stage's current subtask: the window's ↑↓. */
+export function moveStage(work: Work, cursor: Cursor | undefined, delta: number): Cursor | undefined {
+  const at = cursor ?? defaultCursor(work)
+  const order = drawn(stageGraph(work))
+  const i = order.findIndex(n => n.id === at?.stage)
+  const id = order[Math.max(0, Math.min(order.length - 1, (i < 0 ? 0 : i) + delta))]?.id
+  const stage = work.stages.find(s => s.id === id)
+  if (stage === undefined) return at
+  const task = currentNode(drawn(taskGraph(stage)))
+  return task === undefined ? { stage: stage.id } : { stage: stage.id, task: task.id }
+}
+
+/** Copies a drawing into `c` at row `y`, `n` rows, scrolled across and down to keep `focus` in view. */
+function across(c: Canvas, d: Drawing, y: number, n: number, focus: string | undefined, marks: (string | undefined)[]): void {
+  for (const id of marks) {
+    const m = id === undefined ? undefined : d.at.get(id)
+    if (m !== undefined) d.canvas.mark(m.y, m.x, m.x + m.w)
+  }
+  const f = focus === undefined ? undefined : d.at.get(focus)
+  const left = f === undefined ? 0 : Math.max(0, Math.min(f.x + Math.floor(f.w / 2) - Math.floor(c.width / 2), d.canvas.width - c.width))
+  const top = f === undefined ? 0 : windowOn(d.canvas.height, n, f.y)
+  const part = new Canvas(d.canvas.width)
+  for (let r = top; r < Math.min(d.canvas.height, top + n); r++) part.rows.push(d.canvas.rows[r] ?? [])
+  c.blit(part, -left, y)
+}
+
+export const FLOAT_KEYS = '←→ подзадача  ↑↓ этап  enter план  s спека  f в панель  w работа'
+
+/**
+ * The floating window, `width` by `height`: the stages across, the subtasks
+ * of the stage on the cursor across, by layer, a line about the cursor, the
+ * keys. Wider graphs scroll across to keep the cursor in view.
+ */
+export function floating(view: View, width: number, height: number): Canvas {
+  const c = new Canvas(width, Math.max(1, height))
+  const work = view.work
+  const cursor = work === undefined ? undefined : (view.cursor ?? defaultCursor(work))
+  const stage = work === undefined ? undefined : shownStage(work, cursor)
+  if (work === undefined || stage === undefined) return nothing(c, view, FLOAT_KEYS)
+
+  const small = isSmall(work)
+  const sg = stageGraph(work)
+  const tg = taskGraph(stage)
+  const right = `${view.pinned ? 'закреплена · ' : ''}${small ? '' : `этапы: ${counted(sg)}`}`
+  row(c, 0, `.agents › ${work.name}`, 'accent', right.replace(/ · $/, ''))
+  let y = 1
+  if (!small) {
+    const sd = drawHorizontal(sg)
+    const n = Math.min(sd.canvas.height, 3)
+    across(c, sd, y, n, stage.id, [stage.id])
+    y += n + 1
+  }
+  row(c, y++, small ? 'ПЛАН' : `ЭТАП ${stage.id} · ${stageName(stage).toUpperCase()}`, 'label', tg.nodes.length === 0 ? '' : counted(tg))
+  if (tg.nodes.length === 0) row(c, y, stage.plan === undefined ? 'Плана этапа ещё нет.' : 'В плане этапа нет подзадач.', 'dim')
+  else across(c, drawHorizontal(tg), y, Math.max(0, height - 2 - y), cursor?.task, [cursor?.task])
+
+  const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
+  row(c, height - 2, view.message ?? about, view.message === undefined ? 'plain' : 'warn')
+  row(c, height - 1, FLOAT_KEYS, 'faint')
+  c.rows.length = Math.max(1, height)
+  return c
+}
+
+/** The work picked from the list: pinned, or unpinned when it was the pinned one. */
+export function picked(works: readonly Work[], index: number, pinned: string): string {
+  const dir = works[index]?.dir ?? ''
+  return dir === pinned ? '' : dir
+}
+
+/** The list of works `w` opens: each with its stages done and its current stage. */
+export function picker(works: readonly Work[], shown: string, pinned: string, index: number, width: number, height: number): Canvas {
+  const c = new Canvas(width, Math.max(1, height))
+  row(c, 0, 'РАБОТЫ', 'label')
+  const nameWidth = Math.max(16, ...works.map(w => w.name.length))
+  const top = windowOn(works.length, Math.max(1, height - 3), index)
+  works.slice(top, top + Math.max(1, height - 3)).forEach((w, i) => {
+    const at = top + i
+    const cur = currentStage(w)
+    const done = w.stages.filter(s => s.status.status === 'done').length
+    const where = cur === undefined || cur.id === '' ? '' : ` · ${cur.id} ${stageName(cur)}`
+    const line = `${at === index ? '▸' : ' '} ${w.name.padEnd(nameWidth)}  ${done} из ${w.stages.length} этапов${where}${w.dir === pinned ? ' · закреплена' : ''}`
+    row(c, 1 + i, line, w.dir === shown ? 'bold' : 'plain')
+    if (at === index) c.mark(1 + i, 0, c.width)
+  })
+  row(c, height - 1, 'enter показать и закрепить  ↑↓ выбор  esc назад', 'faint')
   c.rows.length = Math.max(1, height)
   return c
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Canvas } from '../src/agents/draw.ts'
-import { DOCKED_KEYS, defaultCursor, docked, moveCursor } from '../src/agents/panel.ts'
+import { DOCKED_KEYS, FLOAT_KEYS, defaultCursor, docked, floating, moveCursor, moveStage, moveTask, picked, picker } from '../src/agents/panel.ts'
 import type { Status, Subtask } from '../src/agents/plans.ts'
 import type { Stage, Work } from '../src/agents/works.ts'
 
@@ -103,4 +103,58 @@ test('no works, or a message, are said where the cursor is told', () => {
   assert.equal(plain(docked({ works: [], pinned: false }, 44, 10))[2], 'В .agents нет планов работ.')
   assert.equal(plain(docked({ ...view, message: 'Спеки слоя 2 нет.' }, 44, 40)).at(-2), 'Спеки слоя 2 нет.')
   assert.equal(plain(docked({ ...view, pinned: true }, 44, 40))[0], `.agents › initializers${' '.repeat(12)}закреплена`)
+})
+
+test('the floating window: both graphs across, the stage and the subtask on the cursor marked, a line about it, the keys', () => {
+  const c = floating(view, 100, 14)
+  const lines = plain(c)
+
+  assert.equal(lines.length, 14)
+  assert.deepEqual(lines.slice(0, 4), [
+    `.agents › initializers${' '.repeat(100 - 22 - 'этапы: 5 из 8 приняты'.length)}этапы: 5 из 8 приняты`,
+    '✓ 01 ─▶ ✓ 02 ─┬─▶ ✓ 03 ─┬─▶ ✓ 05 ─▶ ● 06 ─▶ ○ 07 ─▶ ○ 08',
+    '              └─▶ ✓ 04 ─┘',
+    '',
+  ])
+  assert.equal(lines[4], `ЭТАП 06 · WRAPPERS${' '.repeat(100 - 18 - 15)}4 из 10 приняты`)
+  assert.equal(lines[6], '✓ P0 ─▶ ✓ S01 ─▶ ✓ S02 ─▶ ✓ S03 ─▶ ● S04 ─▶ ○ S05 ─▶ ○ S06 ─┬─▶ ○ S07 ─┬─▶ ○ S09')
+  assert.deepEqual(lines.slice(-2), ['S04 интеграционные тесты · в работе', FLOAT_KEYS])
+  const colored = c.lines(true)
+  assert.match(colored[1] ?? '', /;7m●\x1b\[[0-9;]*7m \x1b\[[0-9;]*7m06/)
+  assert.match(colored[6] ?? '', /;7m●\x1b\[[0-9;]*7m \x1b\[[0-9;]*7mS04/)
+})
+
+test('a window narrower than the graph scrolls it across to keep the cursor in view', () => {
+  const lines = plain(floating({ ...view, cursor: { stage: '06', task: 'S09' } }, 40, 14))
+
+  assert.ok(lines[6]?.includes('○ S09'), lines[6])
+  assert.ok(!lines[6]?.includes('P0'), lines[6])
+})
+
+test('in the window ←→ walk the subtasks of the stage, ↑↓ the stages, each to its current subtask', () => {
+  assert.deepEqual(moveTask(initializers, { stage: '06', task: 'S04' }, 1), { stage: '06', task: 'S05' })
+  assert.deepEqual(moveTask(initializers, { stage: '06', task: 'P0' }, -1), { stage: '06', task: 'P0' })
+  assert.deepEqual(moveStage(initializers, { stage: '06', task: 'S04' }, -1), { stage: '05' })
+  assert.deepEqual(moveStage(initializers, { stage: '05' }, 1), { stage: '06', task: 'S04' })
+  assert.deepEqual(moveStage(initializers, { stage: '08' }, 1), { stage: '08' })
+})
+
+const chat: Work = { name: 'chat-folders', dir: '/r/.agents/chat-folders', stages: [stage('01', 'source', [], 'done'), stage('02', 'sidebar', ['01'], 'in_progress')] }
+
+test('the list of works: each with its stages done and its current stage; the one shown, the one pinned', () => {
+  const lines = plain(picker([chat, initializers], initializers.dir, initializers.dir, 0, 60, 8))
+
+  assert.deepEqual(lines.slice(0, 4), [
+    'РАБОТЫ',
+    '▸ chat-folders      1 из 2 этапов · 02 sidebar',
+    '  initializers      5 из 8 этапов · 06 wrappers · закреплена',
+    '',
+  ])
+  assert.equal(lines.at(-1), 'enter показать и закрепить  ↑↓ выбор  esc назад')
+})
+
+test('picking a work pins it; picking the pinned one unpins it', () => {
+  assert.equal(picked([chat, initializers], 1, ''), initializers.dir)
+  assert.equal(picked([chat, initializers], 1, initializers.dir), '')
+  assert.equal(picked([chat, initializers], 0, initializers.dir), chat.dir)
 })
