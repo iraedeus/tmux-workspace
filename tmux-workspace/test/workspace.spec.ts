@@ -101,7 +101,7 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
   ])
 })
 
-test('on Claude Code\'s pane the menu has nothing to float; a floating pane docks', () => {
+test('on the agent\'s pane the menu has nothing to float; a floating pane docks', () => {
   const view = { config: CONFIG, cli: 'ws', shown: new Set<string>(), saved: [], client: 'c', at: 'pane' as const }
   const main = rows(menuItems({ ...view, pane: { id: '%0', isMain: true, isFloating: false, block: '' } }))
   assert.equal(main.some(([label]) => ['float', 'move', 'bigger', 'smaller', 'close'].includes(label ?? '')), false)
@@ -112,7 +112,7 @@ test('on Claude Code\'s pane the menu has nothing to float; a floating pane dock
   assert.deepEqual(menuPopupArgs(floating, items, 'ui').slice(9, 13), ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}'])
 })
 
-test('the titles carry buttons when the mouse is on, none on Claude Code\'s pane', () => {
+test('the titles carry buttons when the mouse is on, none on the agent\'s pane', () => {
   const format = borderFormat(true)
   // The title is a handle: dragging it moves a floating pane, the edges still resize.
   assert.match(format, /^#\[range=control\|5\] #\{pane_title\} #\[norange\]/)
@@ -197,7 +197,7 @@ test('a hook floats the strips in a narrow window and docks them back', () => {
 
 test('the key list names every key the config gives', () => {
   const text = keysText(CONFIG)
-  for (const line of [/prefix W +the menu/, /g +git-map/, /1 +focus/, /2 +code/, /Alt\+Shift\+G +git-map/, /Alt\+` +Claude Code and the last block/]) {
+  for (const line of [/prefix W +the menu/, /g +git-map/, /1 +focus/, /2 +code/, /Alt\+Shift\+G +git-map/, /Alt\+` +the agent and the last block/]) {
     assert.match(text, line)
   }
 })

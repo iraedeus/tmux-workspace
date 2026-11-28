@@ -1,4 +1,4 @@
-// tmux-workspace: blocks around Claude Code in tmux. See README.md.
+// tmux-workspace: blocks around a coding agent in tmux. See README.md.
 
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -58,7 +58,7 @@ const USAGE = `usage: tmux-workspace <command> [options]
   menu [--wait]       open the menu                 (--pane %N, --client, --at pane);
                       --wait: stay until it closes, then run the choice
   list                the blocks and where they are
-  attach              mark this pane as Claude Code's, bind, and bring back
+  attach              mark this pane as the agent's, bind, and bring back
                       the project's last layout (or the start layout)
   detach              remember the project's layout, hide the blocks
   adapt               float the strips in a narrow window, dock them once wide
@@ -69,7 +69,7 @@ const USAGE = `usage: tmux-workspace <command> [options]
   check               read the config and say what is wrong with it
 
 options:
-  --main %N           Claude Code's pane (default: the marked one in the window)
+  --main %N           the agent's pane (default: the marked one in the window)
   --pane %N           the pane a command acts on (default: the active one)
   --set name=value    a value for {name} in block commands (repeatable)
   --client NAME       the tmux client to open the menu on
@@ -213,7 +213,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
         applyLayout(ctx, config.look.startLayout)
       }
       adapt(ctx)
-      return `${ctx.main} is Claude Code's pane`
+      return `${ctx.main} is the agent's pane`
     }
     case 'detach': {
       if (config.look.remember) {

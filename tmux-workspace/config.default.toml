@@ -3,8 +3,8 @@
 # Copy it to ~/.config/tmux-workspace/config.toml (`tmux-workspace init` does)
 # and change it there; `tmux-workspace bind` applies a change.
 #
-# In `cmd`:  {blocks} the folder of the bundled blocks,  {cwd} Claude Code's
-# folder,  {main} Claude Code's pane,  {origin} `event` when an event showed
+# In `cmd`:  {blocks} the folder of the bundled blocks,  {cwd} the agent's
+# folder,  {main} the agent's pane,  {origin} `event` when an event showed
 # the block and `key` when you did,  {name} any value a mod handed over
 # (bg-log hands over {state}, tmux-workspace's own mod {plan}).
 
@@ -52,7 +52,7 @@ event_place = "float"  # floating then, at the bottom right:
 anchor = "bottom-right"
 width = 60
 height = 12
-margin_y = 5           # clear of Claude Code's prompt
+margin_y = 5           # clear of the agent's prompt
 # Shown by a command it closes 8 s after the last one ends, while it floats;
 # dock it (x) to keep it.
 

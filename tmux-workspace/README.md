@@ -1,7 +1,8 @@
 # tmux-workspace
 
-Blocks around Claude Code in tmux. A block is any program in a tmux pane: a
-split beside Claude Code, a floating window or a modal one over everything.
+Blocks around a coding agent in tmux; today the agent is Claude Code. A block
+is any program in a tmux pane: a split beside the agent, a floating window or a
+modal one over everything.
 Which blocks there are, where they go, their keys and when they show by
 themselves is one config file. git-map and bg-log come as blocks; lazygit,
 btop or `watch pytest` are one `[[block]]` each.
@@ -48,7 +49,7 @@ depends on the pane it opened on. An item's key chooses it; so do `↑` `↓`
 and `Enter`, or a click; `Esc` or `q` closes the menu.
 
 The menu is a tmux popup, not a tmux menu: tmux 3.8 erases a menu once the
-pane under it clears its screen or scrolls, as Claude Code's does while it
+pane under it clears its screen or scrolls, as an agent's does while it
 writes, and the menu stays open but unseen.
 
 | Key | Does |
@@ -71,12 +72,12 @@ take the prompt's Alt+B and Alt+F:
 | `Alt+1`–`Alt+9` | switch to a layout of the config |
 | `Alt+Shift+W` | the menu |
 | `Alt+Shift+X` | float or dock the active pane |
-| ``Alt+` `` | back and forth between Claude Code and the block last used |
+| ``Alt+` `` | back and forth between the agent and the block last used |
 
 With the mouse (`[workspace].mouse`, on by default):
 
 - each pane's title carries buttons: `[float]` or `[dock]`, `[≡]` the menu,
-  `[x]` close; Claude Code's pane has the menu alone
+  `[x]` close; the agent's pane has the menu alone
 - a click on a title focuses the pane, a double click floats or docks it, a
   right click opens the menu
 - dragging a title moves a floating pane; dragging any other border resizes,
@@ -105,8 +106,8 @@ the subjects; docked, it is the full graph again.
 ## The plan block
 
 The agent's plan as a checklist: done, in progress (in its present tense:
-"Writing the parser") and to do, with the count done at the top. The mod
-follows Claude's task tools (TodoWrite, TaskCreate, TaskUpdate, TaskList) into
+"Writing the parser") and to do, with the count done at the top. The Claude Code
+mod follows Claude's task tools (TodoWrite, TaskCreate, TaskUpdate, TaskList) into
 a file per session. A new plan pops the block up floating at the top right;
 later updates redraw it without reopening it once you closed it. `p` shows it
 in the right strip, between git-map and bg-log.
@@ -114,7 +115,7 @@ in the right strip, between git-map and bg-log.
 ## Narrow windows
 
 Below `[workspace].narrow` columns (110 by default, 0 never) the strips float,
-one block per corner, so they don't squeeze Claude Code; once the window is
+one block per corner, so they don't squeeze the agent; once the window is
 wide again they dock back.
 
 ## Layouts
@@ -192,7 +193,7 @@ height = "80%"
 | Block setting | Means | Default |
 |---|---|---|
 | `name` | how commands and layouts name it | required |
-| `cmd` | the program, run by `sh` in Claude Code's folder | required |
+| `cmd` | the program, run by `sh` in the agent's folder | required |
 | `float_cmd` | runs instead of `cmd` while the block floats | `cmd` |
 | `title` | the title in its border | `name` |
 | `key` | its key in the menu: a letter, not `x m s c` | none |
@@ -206,12 +207,12 @@ height = "80%"
 | `show` | events it shows on by itself (see [Events](#events)) | none |
 
 bg-log by default: its key and the layouts put it in the right strip; a
-background command Claude starts pops it up floating at the bottom right, and
+background command the agent starts pops it up floating at the bottom right, and
 it closes 8 seconds after the last command ends while it still floats. Dock it
 with `x` to keep it. Opened before the session's first command, it picks the
 commands up once they start.
 
-In `cmd`: `{cwd}` Claude Code's folder, `{main}` its pane, `{origin}` `event` or
+In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{origin}` `event` or
 `key`, `{blocks}` the folder of the bundled blocks, and any value a mod hands
 over (bg-log hands over `{state}`). Values are quoted for the shell.
 
@@ -220,11 +221,11 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
 
 ## How the parts fit
 
-- `cli/tmux-workspace` does everything in tmux. It marks Claude Code's pane
+- `cli/tmux-workspace` does everything in tmux. It marks the agent's pane
   (`@ws-main`) and each block's pane (`@ws-block`), and `bind` sets
   `@ws-cli` on the server.
-- The mod runs `attach` when a session starts in tmux (mark the pane, bind),
-  `detach` when it ends (hide its blocks), and answers `/ws`.
+- The Claude Code mod runs `attach` when a session starts in tmux (mark the
+  pane, bind), `detach` when it ends (hide its blocks), and answers `/ws`.
 - bg-log and git-map look for `@ws-cli`. When it is set, bg-log reports a
   background command as the `task.start` event and git-map reports git as `git.change`,
   and neither opens its own floating window.

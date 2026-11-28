@@ -111,7 +111,7 @@ test('a split block shows on the right and hides again', () => {
   const side = block('side')
   assert.ok(side !== undefined)
   assert.equal(side.isFloating, false)
-  assert.ok(side.left > 70, `right of Claude Code, at ${side.left}`)
+  assert.ok(side.left > 70, `right of the agent, at ${side.left}`)
   assert.ok(Math.abs(side.width - 36) <= 1, `30% wide, ${side.width}`)
   assert.equal(t(['display-message', '-p', '-t', side.id, '#{pane_title}']).trim(), 'side')
   assert.equal(ws('toggle', 'side'), 'hidden')
@@ -216,7 +216,7 @@ test('x floats a split block and docks it back where it belongs', () => {
   const docked = block('side')
   assert.equal(docked?.isFloating, false)
   assert.ok((docked?.left ?? 0) > 70, `back on the right, at ${docked?.left}`)
-  assert.throws(() => ws('toggle-float', '--pane', main), /Claude Code's pane stays in the layout/)
+  assert.throws(() => ws('toggle-float', '--pane', main), /The agent's pane stays in the layout/)
 })
 
 test('save and restore bring the blocks back where they were', () => {
@@ -249,8 +249,8 @@ test('bind sets up the mouse: buttons in the titles, double click, right click, 
   assert.match(t(['list-keys', '-T', 'prefix', 'W']), /menu --pane/)
 })
 
-test('a refused click leaves Claude Code\'s pane as it was, not in a view of "returned 1"', async () => {
-  // As the double click on Claude Code's title runs it: tmux shows a run-shell
+test('a refused click leaves the agent\'s pane as it was, not in a view of "returned 1"', async () => {
+  // As the double click on the agent's title runs it: tmux shows a run-shell
   // that exits non-zero in the pane, and the pane stops taking keys.
   const cli = join(import.meta.dirname, '..', 'cli', 'tmux-workspace')
   const inMode = () => t(['display-message', '-p', '-t', main, '#{pane_in_mode}']).trim() === '1'

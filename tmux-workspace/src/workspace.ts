@@ -79,7 +79,7 @@ export function panes(t: Tmux, target: string): Pane[] {
 }
 
 /**
- * Claude Code's pane: the one given, else the one marked in the window of
+ * The agent's pane: the one given, else the one marked in the window of
  * `near` (the pane a click or key came from) or of the current pane, else that pane.
  */
 export function mainPane(t: Tmux, given?: string, near?: string): string {
@@ -204,7 +204,7 @@ function isSplit(place: Block['place']): boolean {
 }
 
 /**
- * Where a tiled block goes: a new strip beside Claude Code, or into the strip
+ * Where a tiled block goes: a new strip beside the agent, or into the strip
  * the other blocks of its place share, in the order of the config.
  */
 function stripSlot(ctx: Context, block: Block, place: Block['place'], cells?: number): { target: string; args: string[] } {
@@ -342,7 +342,7 @@ function settingsFor(ctx: Context, pane: Pane): Block {
 
 function paneById(ctx: Context, id: string): Pane {
   const pane = panes(ctx.t, ctx.main).find(p => p.id === id)
-  if (pane === undefined) throw new WorkspaceError(`no pane ${id} in Claude Code's window`)
+  if (pane === undefined) throw new WorkspaceError(`no pane ${id} in the agent's window`)
   return pane
 }
 
@@ -359,7 +359,7 @@ function respawn(ctx: Context, pane: Pane, block: Block, command: string): void 
  */
 export function toggleFloat(ctx: Context, id: string, at?: Anchor): 'floating' | 'docked' {
   const pane = paneById(ctx, id)
-  if (pane.isMain) throw new WorkspaceError("Claude Code's pane stays in the layout")
+  if (pane.isMain) throw new WorkspaceError("The agent's pane stays in the layout")
   const s = settingsFor(ctx, pane)
   if (!pane.isFloating) {
     const [winW, winH] = windowSize(ctx)
@@ -385,8 +385,8 @@ export function toggleFloat(ctx: Context, id: string, at?: Anchor): 'floating' |
 const NARROW_CORNERS: Anchor[] = ['top-right', 'bottom-right', 'top-left', 'bottom-left']
 
 /**
- * Below `narrow` columns the tiled blocks float (a strip would squeeze Claude
- * Code), one per corner; once the window is wide again they dock back.
+ * Below `narrow` columns the tiled blocks float (a strip would squeeze the
+ * agent), one per corner; once the window is wide again they dock back.
  */
 export function adapt(ctx: Context): string {
   const narrow = ctx.config.look.narrow
@@ -413,10 +413,10 @@ export function projectKey(path: string): string {
   return path.replace(/^\/+/, '').replaceAll('/', '~').replace(/[^A-Za-z0-9._~-]/g, '_')
 }
 
-/** Hides a block's pane, or closes another pane; never Claude Code's. */
+/** Hides a block's pane, or closes another pane; never the agent's. */
 export function close(ctx: Context, id: string): string {
   const pane = paneById(ctx, id)
-  if (pane.isMain) throw new WorkspaceError("Claude Code's pane stays: close a block instead")
+  if (pane.isMain) throw new WorkspaceError("The agent's pane stays: close a block instead")
   ctx.t(['kill-pane', '-t', pane.id])
   return pane.block === '' ? 'closed' : 'hidden'
 }
@@ -434,7 +434,7 @@ export function applyLayout(ctx: Context, name: string): string[] {
 export function move(ctx: Context, id: string): string {
   const pane = paneById(ctx, id)
   if (!pane.isFloating) {
-    if (pane.isMain) throw new WorkspaceError("Claude Code's pane stays where it is: move a block instead")
+    if (pane.isMain) throw new WorkspaceError("The agent's pane stays where it is: move a block instead")
     ctx.t(['swap-pane', '-d', '-D', '-t', pane.id])
     return 'swapped'
   }
@@ -472,7 +472,7 @@ export function resizeTo(
 export function resize(ctx: Context, id: string, dir: string): string {
   if (dir !== '+' && dir !== '-') throw new WorkspaceError(`resize takes + or -, not "${dir}"`)
   const pane = paneById(ctx, id)
-  if (pane.isMain) throw new WorkspaceError("Claude Code's pane takes what the blocks leave: resize a block")
+  if (pane.isMain) throw new WorkspaceError("The agent's pane takes what the blocks leave: resize a block")
   const [winW, winH] = windowSize(ctx)
   const to = resizeTo(pane, dir, winW, winH)
   // A floating pane's size counts its borders.
@@ -601,7 +601,7 @@ export function menuPopupArgs(view: MenuView, items: readonly MenuItem[], ui: st
 /**
  * A pane's title in its top border; with the mouse on, the title is a handle
  * (control range 5: drag it to move a floating pane) and buttons sit at the
- * right: float or dock, the menu, close. Claude Code's pane gets the menu alone.
+ * right: float or dock, the menu, close. The agent's pane gets the menu alone.
  */
 export function borderFormat(mouse: boolean): string {
   if (!mouse) return ' #{pane_title} '
@@ -630,7 +630,7 @@ export function keysText(config: Config): string {
     lines.push('', 'without the prefix')
     for (const b of config.blocks) if (b.key !== undefined) lines.push(row(`Alt+Shift+${b.key.toUpperCase()}`, b.title))
     for (const l of config.layouts) lines.push(row(`Alt+${l.key}`, l.name))
-    lines.push(row('Alt+Shift+W', 'the menu'), row('Alt+Shift+X', 'float or dock the pane'), row('Alt+`', 'Claude Code and the last block'))
+    lines.push(row('Alt+Shift+W', 'the menu'), row('Alt+Shift+X', 'float or dock the pane'), row('Alt+`', 'the agent and the last block'))
   }
   if (look.mouse) {
     lines.push('', 'mouse', row('title', 'click focuses, double click floats or docks, right click: menu'), row('drag the title', 'moves a floating pane'), row('drag a border', 'resizes'), row('[float] [≡] [x]', 'float or dock, the menu, close'))
@@ -670,13 +670,13 @@ export function bindings(config: Config, cli: string): { table: string; key: str
     out.push(
       { table: 'root', key: 'M-W', command: ['run-shell', '-b', menuAt('centre')] },
       { table: 'root', key: 'M-X', command: ['run-shell', '-b', shell('toggle-float --pane #{pane_id}')] },
-      // Back and forth between Claude Code and the block last used.
+      // Back and forth between the agent and the block last used.
       { table: 'root', key: 'M-`', command: ['last-pane'] },
     )
   }
   if (config.look.mouse) {
     const onPane = (args: string) => ['run-shell', '-t', '=', '-b', args]
-    // The menu opens in the middle, over Claude Code: over a block that redraws
+    // The menu opens in the middle, over the agent: over a block that redraws
     // all the time (bg-log's spinner) tmux would paint the block through it.
     out.push(
       { table: 'root', key: 'MouseDown3Border', command: onPane(menuAt('centre')) },

@@ -1,6 +1,6 @@
 // The workspace menu as a popup: its picture and what a key or a click does.
 // A popup, not tmux's display-menu: tmux 3.8 leaves a menu erased once the
-// pane under it clears or scrolls, as Claude Code's does while it writes.
+// pane under it clears or scrolls, as an agent's does while it writes.
 // Pure, in terminal colours.
 
 /**
