@@ -59,8 +59,9 @@ export async function runAgent(argv: readonly string[], env: NodeJS.ProcessEnv =
 
   // The agent first, so it comes up at once; the blocks come up around it.
   const child = spawn(file, rest, { stdio: 'inherit', env })
-  ws(['attach', '--agent', agent])
+  // Watching before attaching: a change while attach runs waits for it, not lost.
   const watcher = args.noGit ? null : watchGit(process.cwd(), () => ws(['event', 'git.change']))
+  ws(['attach', '--agent', agent])
 
   // Ctrl+C and Ctrl+\ are the agent's: it gets them from the terminal, and decides.
   const ignore = () => undefined
