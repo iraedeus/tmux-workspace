@@ -115,6 +115,7 @@ test('the links between the pages lead to files and headings that are there', ()
     join(REPO, 'tmux-workspace', 'README.md'),
     join(REPO, 'git-map', 'README.md'),
     join(REPO, 'agents-map', 'README.md'),
+    join(REPO, 'agents-status', 'README.md'),
     ...['start.md', 'troubleshooting.md', 'plugins.md', 'adapters.md'].map(p => join(ROOT, 'docs', p)),
   ]
   const broken: string[] = []

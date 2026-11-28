@@ -11,6 +11,7 @@ follow Claude Code, Codex, Antigravity, or any CLI run through `run`.
 | [`tmux-workspace/`](tmux-workspace/README.md) | the workspace: the command, the config, the adapters; no blocks |
 | [`git-map/`](git-map/README.md) | a plugin: the git graph, or a floating window of its own without the workspace |
 | [`agents-map/`](agents-map/README.md) | a plugin: the works planned in `.agents`, their stages and subtasks |
+| [`agents-status/`](agents-status/README.md) | a plugin: the agents on the tmux server, a word in each agent's border and a list to go to one |
 
 How to write a plugin: [tmux-workspace/docs/plugins.md](tmux-workspace/docs/plugins.md).
 
@@ -23,6 +24,7 @@ In Claude Code, at a prompt:
 /plugin install tmux-workspace@claude-mods
 /plugin install git-map@claude-mods      # its block adds itself to the workspace
 /plugin install agents-map@claude-mods
+/plugin install agents-status@claude-mods
 ```
 
 From a clone, for any agent:
@@ -43,6 +45,7 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 ```
 cd tmux-workspace && npm test   # unit tests and a real tmux on its own socket
 cd agents-map && npm test       # the same for agents-map's block
+cd agents-status && npm test    # agents-status with the workspace, on a real tmux
 claude plugin test .            # the mods, with Claude Code
 claude plugin validate .
 ```
