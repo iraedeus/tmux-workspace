@@ -34,6 +34,15 @@ function ourGroups(hook: string): Record<string, Group> {
   }
 }
 
+/** The commands of this adapter's hooks in hooks.json, each once: none when it is not installed. */
+export function ourCommands(file: HooksFile): string[] {
+  const out = new Set<string>()
+  for (const groups of Object.values(file.hooks ?? {})) {
+    for (const g of groups) for (const h of g.hooks ?? []) if (isOurs(h) && typeof h.command === 'string') out.add(h.command)
+  }
+  return [...out]
+}
+
 /** hooks.json without this adapter's hooks; groups and events left empty go too. */
 export function removeHooks(file: HooksFile): HooksFile {
   const hooks: Record<string, Group[]> = {}

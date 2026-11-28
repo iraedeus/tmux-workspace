@@ -28,6 +28,21 @@ function ourEntry(hook: string): Record<string, unknown> {
   }
 }
 
+/** The commands of this adapter's entry, each once: none when it is not installed. */
+export function ourCommands(file: HooksFile): string[] {
+  const out = new Set<string>()
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walk)
+    else if (typeof v === 'object' && v !== null) {
+      const r = v as Record<string, unknown>
+      if (typeof r.command === 'string') out.add(r.command)
+      Object.values(r).forEach(walk)
+    }
+  }
+  walk(file[ENTRY])
+  return [...out]
+}
+
 export function addHooks(file: HooksFile, hook: string): HooksFile {
   return { ...removeHooks(file), [ENTRY]: ourEntry(hook) }
 }

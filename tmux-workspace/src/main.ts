@@ -5,6 +5,7 @@
 
 import { runAgent } from './agentRun.ts'
 import { parseArgs, run, runner, watch } from './cli.ts'
+import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
 import { ConfigError } from './config.ts'
 import { WorkspaceError } from './workspace.ts'
 
@@ -32,13 +33,19 @@ function fail(err: unknown, quiet: boolean): void {
 }
 
 function main(): void {
-  const argv = process.argv.slice(2)
+  const argv = process.argv.slice(2).map((a, i) => (i === 0 && a === '--version' ? 'version' : a))
   let quiet = false
   try {
     quiet = parseArgs(argv).quiet
     if (parseArgs(argv).command === 'run') {
       // The agent's run lasts as long as the agent; its exit code is this one's.
       runAgent(argv).then(code => process.exit(code), (err: unknown) => fail(err, false))
+      return
+    }
+    if (parseArgs(argv).command === 'doctor') {
+      const { text, failed } = renderDoctor(diagnose(gatherFacts(process.env, runner())))
+      process.stdout.write(`${text}\n`)
+      if (failed) process.exitCode = 1
       return
     }
     if (parseArgs(argv).command === 'watch') {

@@ -15,7 +15,7 @@ export function hooksPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.HOME || homedir(), '.gemini', 'config', 'hooks.json')
 }
 
-function readHooks(path: string): HooksFile {
+export function readHooks(path: string): HooksFile {
   if (!existsSync(path)) return {}
   try {
     // agy reads a file with a byte order mark; so does this.

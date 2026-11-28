@@ -15,7 +15,7 @@ export function hooksPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.CODEX_HOME || join(homedir(), '.codex'), 'hooks.json')
 }
 
-function readHooks(path: string): HooksFile {
+export function readHooks(path: string): HooksFile {
   if (!existsSync(path)) return {}
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))

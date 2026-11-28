@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { canonicalEvent, ConfigError, isEventName, ROOT, stateDir, userConfigPath } from './config.ts'
+import { diagnose, gatherFacts, renderDoctor, version } from './doctor.ts'
 import { appendRecord, EVENTS_VERSION, eventsPath, watchEvents } from './events.ts'
 import type { EventRecord } from './events.ts'
 import { loadConfig } from './load.ts'
@@ -90,7 +91,10 @@ const USAGE = `usage: tmux-workspace <command> [options]
   keys [--wait]       every key the config gives
   bind                set the look and prefix + key → menu
   unbind              put the look and the key back as they were
-  init                copy the default config to ~/.config/tmux-workspace
+  doctor              what works and what does not, and what to do about it
+                      (exits 1 when something is ✗)
+  version             this tmux-workspace's version and folder (also --version)
+  init                write a short config of examples to ~/.config/tmux-workspace
   check               read the config and say what is wrong with it
 
 options:
@@ -319,6 +323,8 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
   if (command === '' || command === 'help') return USAGE
   if (command === 'adapter') return adapterCommand(rest)
   if (command === 'plugin') return pluginCommand(rest, t)
+  if (command === 'version') return `tmux-workspace ${version()} (${ROOT})`
+  if (command === 'doctor') return renderDoctor(diagnose(gatherFacts(process.env, t))).text
   if (command === 'init') {
     const to = userConfigPath()
     if (existsSync(to)) return `${to} is there already: nothing written`
