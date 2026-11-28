@@ -71,6 +71,8 @@ export function runSession(s: Session, env: NodeJS.ProcessEnv): number {
     spawnSync('tmux', setup, { stdio: 'ignore', env })
     const attached = spawnSync('tmux', attach, { stdio: 'inherit', env })
     const { screen, status } = leavings(keep)
+    // No terminal to attach to (no TERM, say): the agent would go on out of sight.
+    if (attached.status !== 0 && !existsSync(screen)) spawnSync('tmux', [...s.socket, 'kill-session', '-t', s.name], { stdio: 'ignore', env })
     if (existsSync(screen)) {
       const text = leftText(readFileSync(screen, 'utf8'))
       if (text !== '') process.stdout.write(`${text}\x1b[0m\n`)

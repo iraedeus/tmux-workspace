@@ -30,6 +30,15 @@ after(() => {
 
 const term = { inTmux: false, isTty: true, cwd: '/w', pid: 42, cli: CLI }
 
+/** The panes on the test server, by `format`; none once the server is gone. */
+function panesBy(format: string): string {
+  try {
+    return execFileSync('tmux', ['-L', sock, 'list-panes', '-a', '-F', format], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return ''
+  }
+}
+
 test('from a terminal, an agent it knows goes into a new session on the workspace\'s server, with its tmux config', () => {
   assert.equal(SOCKET, 'tmux-workspace')
   assert.deepEqual(launchPlan('codex', ['fix the tests'], term, {}, ADAPTERS), {
@@ -75,7 +84,7 @@ test('launch from a terminal starts the agent in a session on the server; a plai
   mkdirSync(bin)
   writeFileSync(join(bin, 'codex'), `#!/bin/sh\necho "codex-ran $*"\n[ "$1" = exec ] || sleep 30\n`)
   chmodSync(join(bin, 'codex'), 0o755)
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_WORKSPACE_SOCKET: sock, XDG_STATE_HOME: join(dir, 'state') }
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_WORKSPACE_SOCKET: sock, XDG_STATE_HOME: join(dir, 'state'), TERM: 'xterm-256color' }
   delete env.TMUX
   delete env.TMUX_PANE
   assert.equal(execFileSync(CLI, ['launch', 'codex', 'exec', 'hi'], { env, encoding: 'utf8' }).trim(), 'codex-ran exec hi')
@@ -100,7 +109,7 @@ test('launch from a terminal: once the agent ends, what it printed is on the ter
   mkdirSync(bin)
   writeFileSync(join(bin, 'codex'), `#!/bin/sh\necho "args: $*"\necho "Resume this session with: codex resume 42"\nexit 3\n`)
   chmodSync(join(bin, 'codex'), 0o755)
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_WORKSPACE_SOCKET: sock, XDG_STATE_HOME: join(dir, 'state') }
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_WORKSPACE_SOCKET: sock, XDG_STATE_HOME: join(dir, 'state'), TERM: 'xterm-256color' }
   delete env.TMUX
   delete env.TMUX_PANE
   // A pseudo-terminal runs the launch to its end; it prints what the terminal got, then the exit code.
@@ -108,9 +117,24 @@ test('launch from a terminal: once the agent ends, what it printed is on the ter
   const got = execFileSync('python3', ['-I', '-c', py, CLI, 'launch', 'codex', 'fix it;'], { env, encoding: 'utf8', timeout: 15_000 })
   // After tmux gave the terminal back (it leaves its screen with ?1049l): the agent's lines.
   const after = got.slice(got.lastIndexOf('\x1b[?1049l'))
-  assert.match(after, /args: fix it;/)
+  assert.match(after, /args: fix it;/, got)
   assert.match(after, /Resume this session with: codex resume 42\x1b\[0m\r\n\nEXIT 3$/)
   assert.match(got, /EXIT 3$/)
   // Its session went with it: no dead pane is kept on the server.
-  assert.doesNotMatch(execFileSync('tmux', ['-L', sock, 'list-panes', '-a', '-F', '#{pane_dead}'], { encoding: 'utf8' }), /^1$/m)
+  assert.doesNotMatch(panesBy('#{pane_dead}'), /^1$/m)
+})
+
+test('launch with a terminal tmux cannot use: it says so, and leaves no agent running out of sight', () => {
+  const bin = join(dir, 'bin-noterm')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\nsleep 30\n')
+  chmodSync(join(bin, 'codex'), 0o755)
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_WORKSPACE_SOCKET: sock, XDG_STATE_HOME: join(dir, 'state'), TERM: 'dumb' }
+  delete env.TMUX
+  delete env.TMUX_PANE
+  const py = `import os,pty,sys\npid,fd=pty.fork()\nif pid==0: os.execvp(sys.argv[1],sys.argv[1:])\nout=b''\nwhile True:\n  try: b=os.read(fd,4096)\n  except OSError: break\n  if not b: break\n  out+=b\n_,st=os.waitpid(pid,0)\nsys.stdout.write(out.decode('utf8','replace'))\nsys.stdout.write('\\nEXIT %d' % os.waitstatus_to_exitcode(st))\n`
+  const got = execFileSync('python3', ['-I', '-c', py, CLI, 'launch', 'codex'], { env, encoding: 'utf8', timeout: 15_000 })
+  assert.match(got, /open terminal failed/)
+  assert.doesNotMatch(got, /EXIT 0$/)
+  assert.doesNotMatch(panesBy('#{pane_start_command}'), /^codex$/m)
 })
