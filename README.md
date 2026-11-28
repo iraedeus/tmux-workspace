@@ -14,7 +14,9 @@ follow Claude Code, Codex, Antigravity, or any CLI run through `run`.
 
 How to write a plugin: [tmux-workspace/docs/plugins.md](tmux-workspace/docs/plugins.md).
 
-## Install in Claude Code
+## Install
+
+In Claude Code, at a prompt:
 
 ```
 /plugin marketplace add iraedeus/tmux-workspace
@@ -23,7 +25,18 @@ How to write a plugin: [tmux-workspace/docs/plugins.md](tmux-workspace/docs/plug
 /plugin install agents-map@claude-mods
 ```
 
-Without Claude Code, see [tmux-workspace/README.md](tmux-workspace/README.md#install).
+From a clone, for any agent:
+
+```text
+git clone git@github.com:iraedeus/tmux-workspace.git ~/Projects/claude-mods
+cd ~/Projects/claude-mods && ./install.sh
+```
+
+`install.sh` asks before each step and `./install.sh --undo` puts back what
+it did. Then `tmux-workspace doctor` says what works. Step by step, per
+agent: [tmux-workspace/docs/start.md](tmux-workspace/docs/start.md); when
+something does not work: [tmux-workspace/docs/troubleshooting.md](tmux-workspace/docs/troubleshooting.md).
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Develop
 

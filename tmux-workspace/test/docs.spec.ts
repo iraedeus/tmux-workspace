@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -60,4 +60,81 @@ test('the example plugin, as the page writes it, adds and shows the agent\'s eve
     screen = t('capture-pane', '-p', '-J', '-t', block)
   }
   assert.match(screen, /"kind":"event","name":"turn\.end"/)
+})
+
+const REPO = join(ROOT, '..')
+
+/** The lines of a page's ```sh blocks that are tmux-workspace's commands or install.sh, its comments cut. */
+function commands(page: string): string[] {
+  const out: string[] = []
+  for (const m of page.matchAll(/```sh\n([\s\S]*?)```/g)) {
+    for (const raw of (m[1] ?? '').split('\n')) {
+      const line = raw.replace(/\s+#.*$/, '').trim()
+      if (line.startsWith('tmux-workspace ') || line.startsWith('./install.sh')) out.push(line)
+    }
+  }
+  return out
+}
+
+test('every tmux-workspace command start.md and troubleshooting.md show runs, in a home of its own', () => {
+  const home = join(dir, 'start-home')
+  mkdirSync(join(home, '.codex'), { recursive: true })
+  const env2 = { ...env, HOME: home, CODEX_HOME: join(home, '.codex'), XDG_STATE_HOME: join(home, '.local', 'state'), XDG_CONFIG_HOME: join(home, '.config') }
+  delete env2.TMUX_WORKSPACE_CONFIG
+  t('-f', '/dev/null', 'new-session', '-d', '-s', 'start', 'sleep 600')
+  const ran: string[] = []
+  for (const page of ['start.md', 'troubleshooting.md']) {
+    for (const line of commands(readFileSync(join(ROOT, 'docs', page), 'utf8'))) {
+      const words = line.replaceAll('~/Projects/claude-mods', REPO).split(/\s+/)
+      const [cmd, ...args] = words[0] === './install.sh' ? ['sh', join(REPO, 'install.sh'), ...words.slice(1)] : [CLI, ...words.slice(1)]
+      try {
+        execFileSync(cmd ?? '', args, { env: env2, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+      } catch (err) {
+        assert.fail(`${page}: \`${line}\` failed: ${String((err as { stderr?: unknown }).stderr ?? err)}`)
+      }
+      ran.push(line)
+    }
+  }
+  assert.ok(ran.includes('tmux-workspace doctor') && ran.includes('./install.sh'), ran.join('\n'))
+  assert.ok(ran.some(l => l.startsWith('tmux-workspace adapter install codex')))
+})
+
+/** A heading's anchor as GitHub makes it: lower case, spaces to dashes, most punctuation gone. */
+function anchor(heading: string): string {
+  return heading
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s/g, '-')
+}
+
+test('the links between the pages lead to files and headings that are there', () => {
+  const pages = [
+    join(REPO, 'README.md'),
+    join(REPO, 'CHANGELOG.md'),
+    join(REPO, 'tmux-workspace', 'README.md'),
+    join(REPO, 'git-map', 'README.md'),
+    join(REPO, 'agents-map', 'README.md'),
+    ...['start.md', 'troubleshooting.md', 'plugins.md', 'adapters.md'].map(p => join(ROOT, 'docs', p)),
+  ]
+  const broken: string[] = []
+  for (const page of pages) {
+    const text = readFileSync(page, 'utf8').replace(/```[\s\S]*?```/g, '')
+    for (const m of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      const link = m[1] ?? ''
+      if (/^[a-z]+:/.test(link)) continue
+      const [file = '', hash] = link.split('#')
+      const target = file === '' ? page : join(dirname(page), file)
+      if (!existsSync(target)) {
+        broken.push(`${page}: ${link} (no file)`)
+        continue
+      }
+      // A folder, or a file that is no page: being there is enough.
+      if (hash === undefined || !target.endsWith('.md')) continue
+      const body = readFileSync(target, 'utf8')
+      const anchors = [...body.replace(/```[\s\S]*?```/g, '').matchAll(/^#+ (.+)$/gm)].map(h => anchor(h[1] ?? ''))
+      if (!anchors.includes(hash)) broken.push(`${page}: ${link} (no heading)`)
+    }
+  }
+  assert.deepEqual(broken, [])
 })

@@ -1,0 +1,111 @@
+# Start
+
+From nothing to blocks around your agent, for each agent. tmux-workspace
+needs tmux 3.8 or newer and Node.js 22.6 or newer; it brings no block of its
+own, so the last step of each is a plugin.
+
+## Get it
+
+### With Claude Code
+
+At a Claude Code prompt:
+
+```
+/plugin marketplace add iraedeus/tmux-workspace
+/plugin install tmux-workspace@claude-mods
+/plugin install git-map@claude-mods
+/plugin install agents-map@claude-mods
+```
+
+Start Claude Code inside tmux. The workspace binds as the session starts, and
+git-map and agents-map add their blocks to it.
+
+### From a clone
+
+For Codex, Antigravity, any other agent, or Claude Code with the keys from the
+start of tmux:
+
+```text
+git clone git@github.com:iraedeus/tmux-workspace.git ~/Projects/claude-mods
+cd ~/Projects/claude-mods
+```
+
+```sh
+./install.sh
+```
+
+It checks tmux and Node, then asks before each step: a link to the command in
+`~/.local/bin`, the line that binds the workspace whenever tmux starts, and
+the adapter of each agent it finds (Codex, agy). `./install.sh --yes` says yes
+to all; `./install.sh --undo` puts back exactly what it did. To update:
+`git pull`.
+
+Then the plugins:
+
+```sh
+tmux-workspace plugin add ~/Projects/claude-mods/git-map
+tmux-workspace plugin add ~/Projects/claude-mods/agents-map
+```
+
+## See that it works
+
+```sh
+tmux-workspace doctor
+```
+
+Each line is ✓, `!` (works, but look) or ✗ (does not), with what to do under
+it. What each one means: [troubleshooting.md](troubleshooting.md).
+
+## Your agent
+
+### Claude Code
+
+Start it inside tmux. `prefix W` (`Ctrl+B`, then `Shift+W`) opens the menu;
+`g` and `a` show git-map and agents-map; `/ws` at the prompt does the same.
+
+### Codex
+
+If `install.sh` did not add the hooks:
+
+```sh
+tmux-workspace adapter install codex
+```
+
+Start `codex` inside tmux and open `/hooks`: trust the four tmux-workspace
+hooks, then start Codex again. If `/hooks` does not list them, Codex's app
+server still has the hooks it read when it started: `codex app-server daemon
+restart` (it ends the Codex sessions open now), then start Codex again.
+
+Started in tmux, Codex attaches its pane (the blocks come up), git it runs
+shows in git-map, the end of its turn is `turn.end`, and its end hides the
+blocks. `doctor` says when its hooks last ran.
+
+### Antigravity
+
+If `install.sh` did not add the entry:
+
+```sh
+tmux-workspace adapter install antigravity
+```
+
+Start `agy` inside tmux; `/hooks` in agy lists the entry. It attaches its
+pane, sends `git.change` and `turn.end`, and once agy ends the blocks hide.
+
+### Any other CLI
+
+```text
+tmux-workspace run -- gemini
+tmux-workspace run --agent aider -- aider --model sonnet
+```
+
+`run` starts the agent in this pane with the workspace around it (outside
+tmux, in a new tmux session): it attaches the pane, sends `git.change` when
+the repository changes, and detaches when the agent ends. What goes on inside
+the agent needs an adapter of its own: [adapters.md](adapters.md).
+
+## Next
+
+- The keys, the mouse, layouts, events and every setting: the
+  [README](../README.md).
+- Your own block: [plugins.md](plugins.md#writing-one).
+- Your own agent's adapter: [adapters.md](adapters.md#writing-one).

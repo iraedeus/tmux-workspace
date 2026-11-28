@@ -26,60 +26,23 @@ and [agents-map](../agents-map/README.md) are plugins; lazygit, btop or
 
 ## Install
 
-The mod binds the workspace when a Claude Code session starts in tmux. At the
-prompt of a Claude Code session, with the `claude-mods` marketplace added:
+With Claude Code: `/plugin install tmux-workspace@claude-mods`, then the
+plugins you want (`git-map@claude-mods`, `agents-map@claude-mods`). From a
+clone, for any agent: `./install.sh`, which asks before each step, and
+`tmux-workspace plugin add <folder>` for each plugin. Step by step, per agent:
+[docs/start.md](docs/start.md). Whether it all works: `tmux-workspace doctor`
+([docs/troubleshooting.md](docs/troubleshooting.md)).
 
-```
-/plugin install tmux-workspace@claude-mods
-```
+## Agents
 
-Without Claude Code, or to have the keys from the start of tmux, add one line to
-your tmux config:
+The workspace learns about the agent from an adapter ([docs/adapters.md](docs/adapters.md)):
 
-```
-run-shell "~/Projects/claude-mods/tmux-workspace/cli/tmux-workspace bind"
-```
-
-git-map, installed in Claude Code the same way, adds its block to the
-workspace when a session starts. Without Claude Code, add it by hand once
-([docs/plugins.md](docs/plugins.md)):
-
-```sh
-tmux-workspace plugin add ~/Projects/claude-mods/git-map
-```
-
-## Other agents
-
-Any agent's CLI gets the workspace by running through `run`, in tmux or
-outside it (then in a new tmux session):
-
-```sh
-tmux-workspace run -- codex
-tmux-workspace run --agent gemini -- npx @google/gemini-cli
-```
-
-It attaches the pane, sends `git.change` when the repository changes and
-detaches when the agent ends. What goes on inside the agent (the work of
-`.agents` it is busy with, the end of its turn) needs an adapter that follows
-it; Claude Code's is this plugin's mod. How to write one: [docs/adapters.md](docs/adapters.md).
-
-Codex has one, as hooks in its own `hooks.json`:
-
-```sh
-tmux-workspace adapter install codex   # then trust them in Codex: /hooks
-```
-
-Then Codex started in tmux, plain `codex`, attaches its pane, sends
-`git.change` and `turn.end`.
-
-Antigravity CLI (`agy`) has one too, an entry in its `~/.gemini/config/hooks.json`:
-
-```sh
-tmux-workspace adapter install antigravity
-```
-
-agy started in tmux attaches its pane, sends `git.change` and `turn.end`, and
-detaches once it ends.
+| Agent | Adapter | It sends |
+|---|---|---|
+| Claude Code | this plugin's mod, `adapters/claude-code` | attach, detach |
+| Codex | hooks in Codex's `hooks.json`: `tmux-workspace adapter install codex` | attach, `git.change`, `turn.end`, detach |
+| Antigravity (`agy`) | an entry in `~/.gemini/config/hooks.json`: `tmux-workspace adapter install antigravity` | attach, `git.change`, `turn.end`, detach once agy ends |
+| any CLI | `tmux-workspace run -- <command>` | attach, `git.change` from the repository, detach |
 
 ## Keys and mouse
 
@@ -272,6 +235,8 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
 
 ## Undo
 
+- `./install.sh --undo` (or `tmux-workspace setup --undo`) puts back what
+  `install.sh` did: the link, the line in tmux's config, the adapters.
 - `tmux-workspace unbind` puts back the key, tmux's own mouse bindings and
   every option `bind` changed (it keeps them in `@ws-saved-*` and
   `@ws-before-*`); remove the `run-shell` line if you added one.
