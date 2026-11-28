@@ -143,9 +143,31 @@ export function hookLog(dir: string, line: string): void {
 }
 
 /** Reads all of stdin, then hands it to `use`. */
-export function readStdin(use: (text: string) => void): void {
+export function readStdin(use: (text: string) => void, waitMs = 3000): void {
+  // The call is one JSON object. Codex may leave a background hook's stdin
+  // open after it: the hook goes on once the object is whole, not at stdin's
+  // end, or it would wait until Codex kills it at its timeout. With no whole
+  // object within waitMs, it goes on with what came.
   let input = ''
+  let isDone = false
+  const finish = () => {
+    if (isDone) return
+    isDone = true
+    clearTimeout(timer)
+    process.stdin.pause()
+    process.stdin.destroy()
+    use(input)
+  }
+  const timer = setTimeout(finish, waitMs)
   process.stdin.setEncoding('utf8')
-  process.stdin.on('data', (chunk: string) => (input += chunk))
-  process.stdin.on('end', () => use(input))
+  process.stdin.on('data', (chunk: string) => {
+    input += chunk
+    try {
+      JSON.parse(input.replace(/^\uFEFF/, ''))
+      finish()
+    } catch {
+      // Not whole yet.
+    }
+  })
+  process.stdin.on('end', finish)
 }
