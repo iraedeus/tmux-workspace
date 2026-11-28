@@ -8,7 +8,9 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
 
+import { handle } from '../adapters/codex/hook.ts'
 import { CLI, run, runner } from '../src/cli.ts'
+import { ROOT } from '../src/config.ts'
 import { panes } from '../src/workspace.ts'
 import type { Pane } from '../src/workspace.ts'
 
@@ -352,6 +354,35 @@ test('run: any agent\'s CLI in a pane, attached; the repository sends git.change
   assert.equal(t(['display-message', '-p', '-t', pane, '#{pane_dead_status}']).trim(), '3')
   // Detached: its blocks are gone with it.
   await until('the blocks hidden', () => panes(t, pane).every(p => p.block === ''))
+  t(['kill-window', '-t', pane])
+})
+
+test('the Codex hook finds its pane without TMUX_PANE, and attaches it as codex\'s', async () => {
+  const call = join(dir, 'start.json')
+  writeFileSync(call, JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's1', cwd: dir }))
+  const hook = join(ROOT, 'adapters', 'codex', 'hook')
+  // As Codex starts it: a child of the agent, here a shell, without TMUX in its environment.
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', `sh -c 'env -u TMUX -u TMUX_PANE ${hook} < ${call}; sleep 600'`]).trim()
+  const opt = (name: string) => t(['show-options', '-p', '-qv', '-t', pane, name]).trim()
+  await until('the pane marked', () => opt('@ws-main') === '1')
+  assert.equal(opt('@ws-var-agent'), 'codex')
+  t(['kill-window', '-t', pane])
+})
+
+test('the Codex hook: git from a tool call, the plan, the end of a turn, the end of the session', () => {
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
+  const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
+  const call = (c: Record<string, unknown>) => handle({ session_id: 'cx-1', cwd: dir, ...c }, env, t)
+  call({ hook_event_name: 'SessionStart', source: 'startup' })
+  call({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m x' } })
+  assert.ok(panes(t, pane).some(p => p.block === 'log'), 'log shows on git.change')
+  call({ hook_event_name: 'PostToolUse', tool_name: 'update_plan', tool_input: { plan: [{ step: 'Write it', status: 'in_progress' }] } })
+  const file = t(['show-options', '-p', '-qv', '-t', pane, '@ws-var-plan']).trim()
+  assert.equal(file, join(dir, 'tmux-workspace', 'codex', 'cx-1', 'plan.json'))
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { version: 1, items: [{ id: '1', subject: 'Write it', status: 'in_progress' }] })
+  call({ hook_event_name: 'Stop' })
+  call({ hook_event_name: 'SessionEnd' })
+  assert.ok(panes(t, pane).every(p => p.block === ''), 'detached: the blocks are hidden')
   t(['kill-window', '-t', pane])
 })
 
