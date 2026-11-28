@@ -159,7 +159,11 @@ test('reads the options and the values to hand over', () => {
     noGit: false,
     at: 'centre',
     since: 'now',
+    yes: false,
+    undo: false,
   })
+  assert.equal(parseArgs(['setup', '--yes']).yes, true)
+  assert.equal(parseArgs(['setup', '--undo']).undo, true)
   assert.equal(parseArgs(['watch', '--since', 'start']).since, 'start')
   assert.throws(() => parseArgs(['watch', '--since', 'yesterday']), /--since takes now or start/)
   assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)

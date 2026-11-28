@@ -5,7 +5,11 @@
 
 import { runAgent } from './agentRun.ts'
 import { parseArgs, run, runner, watch } from './cli.ts'
+import { createInterface } from 'node:readline/promises'
+
 import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
+import { setup, undoSetup } from './setup.ts'
+import type { SetupIo } from './setup.ts'
 import { ConfigError } from './config.ts'
 import { WorkspaceError } from './workspace.ts'
 
@@ -40,6 +44,35 @@ function main(): void {
     if (parseArgs(argv).command === 'run') {
       // The agent's run lasts as long as the agent; its exit code is this one's.
       runAgent(argv).then(code => process.exit(code), (err: unknown) => fail(err, false))
+      return
+    }
+    if (parseArgs(argv).command === 'setup') {
+      const args = parseArgs(argv)
+      const say = (text: string) => process.stdout.write(`${text}\n`)
+      const isTty = process.stdin.isTTY === true
+      const rl = !args.yes && isTty ? createInterface({ input: process.stdin, output: process.stdout }) : null
+      const io: SetupIo = {
+        say,
+        ask: async question => {
+          if (args.yes) {
+            say(`${question} yes`)
+            return true
+          }
+          if (rl === null) {
+            say(`${question} no (not a terminal: --yes says yes to all)`)
+            return false
+          }
+          return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim())
+        },
+      }
+      const done = args.undo ? undoSetup(process.env, io, runner()) : setup(process.env, io, runner())
+      done.then(
+        () => rl?.close(),
+        (err: unknown) => {
+          rl?.close()
+          fail(err, false)
+        },
+      )
       return
     }
     if (parseArgs(argv).command === 'doctor') {

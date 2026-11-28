@@ -91,6 +91,9 @@ const USAGE = `usage: tmux-workspace <command> [options]
   keys [--wait]       every key the config gives
   bind                set the look and prefix + key → menu
   unbind              put the look and the key back as they were
+  setup [--yes]       the command on PATH, the bind line in tmux's config, the
+                      adapters of the agents found: asks before each
+  setup --undo        put back what setup did
   doctor              what works and what does not, and what to do about it
                       (exits 1 when something is ✗)
   version             this tmux-workspace's version and folder (also --version)
@@ -149,10 +152,14 @@ type Parsed = {
   noGit: boolean
   /** watch: from the file's start, not from now. */
   since: 'now' | 'start'
+  /** setup: yes to every question. */
+  yes: boolean
+  /** setup: put back what setup did. */
+  undo: boolean
 }
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre', since: 'now' }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre', since: 'now', yes: false, undo: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -172,6 +179,8 @@ export function parseArgs(argv: readonly string[]): Parsed {
       out.agent = agent
     }
     else if (a === '--wait') out.wait = true
+    else if (a === '--yes') out.yes = true
+    else if (a === '--undo') out.undo = true
     else if (a === '--since') {
       const since = value()
       if (since !== 'now' && since !== 'start') throw new WorkspaceError(`--since takes now or start, not "${since}"`)
@@ -434,6 +443,9 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       record(t, { v: EVENTS_VERSION, kind: 'event', name: canonicalEvent(name), main: ctx.main, vars: args.vars, at: Date.now() })
       return shown
     }
+    case 'setup':
+      // It asks: main runs it, not this one-shot dispatch.
+      throw new WorkspaceError('setup is started from the command line: tmux-workspace setup [--yes] [--undo]')
     case 'watch':
       // Long-lived: main runs it (watch below), not this one-shot dispatch.
       throw new WorkspaceError('watch is started from the command line: tmux-workspace watch [--main %N]')
