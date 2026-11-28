@@ -1,14 +1,21 @@
-/** One background command of the session, as the mod saw it start. */
+/**
+ * One background command of the session, as the adapter saw it start: a
+ * record of tasks.json (docs/formats.md in tmux-workspace).
+ */
 export type BgTask = {
-  /** The background task id Claude Code gave it (`b964uiwki`). */
+  /** The id the harness gave it (Claude Code's: `b964uiwki`). */
   id: string
-  /** Its output file; Claude Code appends `[exited with code N]` when it ends. */
+  /** Its output file. Claude Code appends `[exited with code N]` when it ends. */
   path: string
   command: string
   description?: string
+  /** Milliseconds since the epoch, as the times below. */
   startedAt: number
-  /** Set when Claude stopped it with TaskStop: no exit line follows then. */
+  /** Set when the agent stopped it (Claude's TaskStop): no exit code follows then. */
   stoppedAt?: number
+  /** Its exit code, from a harness that knows it; else the output's exit line tells. */
+  exitCode?: number
+  endedAt?: number
 }
 
 declare module 'claude-code' {

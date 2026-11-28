@@ -157,6 +157,9 @@ it in `show`. The first names, `task`, `git` and `plan`, still work.
 tmux-workspace event build.failed --set log=/tmp/build.log   # {log} in the block's cmd
 ```
 
+The plan block and bg-log read files any adapter can write: their formats,
+versioned, are in [docs/formats.md](docs/formats.md).
+
 ## Config
 
 `tmux-workspace init` copies the default to `~/.config/tmux-workspace/config.toml`

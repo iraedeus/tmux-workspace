@@ -18,7 +18,35 @@ export function exitCodeOf(tail: string): number | null {
   return m === null ? null : Number(m[1])
 }
 
+/** The tasks file's version bg-log reads; a file without one is from before versions. */
+export const TASKS_VERSION = 1
+
+function isTask(v: unknown): v is BgTask {
+  if (typeof v !== 'object' || v === null) return false
+  const r = v as Record<string, unknown>
+  return typeof r.id === 'string' && typeof r.path === 'string' && typeof r.command === 'string' && typeof r.startedAt === 'number'
+}
+
+/**
+ * A tasks file's records. One from a newer version is not guessed at: no
+ * tasks, and `newer` its version. A file that cannot be read has no tasks.
+ */
+export function parseTasks(text: string): { tasks: BgTask[]; newer?: number } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { tasks: [] }
+  }
+  if (typeof parsed !== 'object' || parsed === null) return { tasks: [] }
+  const { version = TASKS_VERSION, tasks } = parsed as { version?: unknown; tasks?: unknown }
+  if (typeof version === 'number' && version > TASKS_VERSION) return { tasks: [], newer: version }
+  return { tasks: Array.isArray(tasks) ? tasks.filter(isTask) : [] }
+}
+
+/** Whether a task ended: its exit code from the record, else the output's exit line. */
 export function stateOf(task: BgTask, tail: string | null): TaskState {
+  if (task.exitCode !== undefined) return { kind: 'done', code: task.exitCode }
   if (tail === null) return { kind: 'missing' }
   const code = exitCodeOf(tail)
   if (code !== null) return { kind: 'done', code }

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { clock, displayLines, exitCodeOf, fitAnsi, labelOf, outputPathIn, stateOf, terminalColor, widthOf } from '../hooks/tail'
+import { clock, displayLines, exitCodeOf, fitAnsi, labelOf, outputPathIn, parseTasks, stateOf, TASKS_VERSION, terminalColor, widthOf } from '../hooks/tail'
 
 const TASK = { id: 'b1', path: '/tmp/b1.output', command: 'pytest -q', startedAt: 0 }
 
@@ -12,6 +12,20 @@ test('reads the exit line Claude Code appends', async () => {
   expect(stateOf(TASK, 'half')).toEqual({ kind: 'running' })
   expect(stateOf({ ...TASK, stoppedAt: 5 }, 'half')).toEqual({ kind: 'killed' })
   expect(stateOf(TASK, null)).toEqual({ kind: 'missing' })
+})
+
+test('an exit code in the record wins: a harness that appends no exit line writes it there', async () => {
+  expect(stateOf({ ...TASK, exitCode: 2, endedAt: 9 }, 'half')).toEqual({ kind: 'done', code: 2 })
+  expect(stateOf({ ...TASK, exitCode: 0 }, null)).toEqual({ kind: 'done', code: 0 })
+})
+
+test('the tasks file: version 1, or none from before versions; a newer one is not guessed at', async () => {
+  expect(TASKS_VERSION).toBe(1)
+  const tasks = [TASK, { id: 'b2', path: '/tmp/b2.output', command: 'make', startedAt: 3, exitCode: 1, endedAt: 7 }]
+  expect(parseTasks(JSON.stringify({ version: 1, tasks: [...tasks, { id: 'no path' }, 7] }))).toEqual({ tasks })
+  expect(parseTasks(JSON.stringify({ tasks }))).toEqual({ tasks })
+  expect(parseTasks('nope')).toEqual({ tasks: [] })
+  expect(parseTasks(JSON.stringify({ version: 2, tasks }))).toEqual({ tasks: [], newer: 2 })
 })
 
 test('shows output as a terminal leaves it', async () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { renderPlan } from '../src/planView.ts'
+import { PLAN_VERSION, parsePlan, renderPlan } from '../src/planView.ts'
 
 const plain = (lines: string[]) => lines.map(l => l.replace(/\x1b\[[0-9;]*m/g, ''))
 
@@ -24,5 +24,19 @@ test('a long plan scrolls to keep the task in progress in view; long subjects ar
 })
 
 test('no plan says so', () => {
-  assert.deepEqual(plain(renderPlan([], 60, 5)), [' No plan yet: it shows when Claude makes one.'])
+  assert.deepEqual(plain(renderPlan([], 60, 5)), [' No plan yet: it shows when the agent makes one.'])
+})
+
+test('the plan file: version 1, or none from before versions; items that make no sense are left out', () => {
+  assert.equal(PLAN_VERSION, 1)
+  const file = { version: 1, items: [...items, { id: '4', subject: '', status: 'pending' }, { id: '5', subject: 'odd', status: 'maybe' }, 'junk'] }
+  assert.deepEqual(parsePlan(JSON.stringify(file)), { items })
+  assert.deepEqual(parsePlan(JSON.stringify({ items })), { items })
+  assert.deepEqual(parsePlan('not json'), { items: [] })
+  assert.deepEqual(parsePlan('{}'), { items: [] })
+})
+
+test('a plan file newer than the block says so, and the block shows that instead', () => {
+  assert.deepEqual(parsePlan(JSON.stringify({ version: 2, items })), { items: [], newer: 2 })
+  assert.deepEqual(plain(renderPlan([], 60, 5, 2)), [' The plan file is version 2: update tmux-workspace.'])
 })

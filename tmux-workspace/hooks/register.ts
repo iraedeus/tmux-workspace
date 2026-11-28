@@ -74,7 +74,7 @@ export const register: Register = on => {
         const fresh = isFresh(plan, after)
         plan = after
         const file = await planFile($)
-        await $.fs.write(file, JSON.stringify({ items: after }))
+        await $.fs.write(file, JSON.stringify({ version: 1, items: after }))
         const pane = await tmuxPane($)
         if (pane !== '') {
           await ws($, fresh ? ['event', 'plan.new', '--main', pane, '--set', `plan=${file}`] : ['set', '--main', pane, '--set', `plan=${file}`])

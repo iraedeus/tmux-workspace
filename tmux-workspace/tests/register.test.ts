@@ -91,6 +91,7 @@ test("the agent's plan goes to a file the plan block follows; a new plan shows t
     $.classic.PostToolUse({ tool_name: 'TodoWrite', tool_input: { todos: todos(status) }, tool_response: {}, tool_use_id: `t-${status}` })
   await call('pending')
   const file = '/data/sessions/s1/plan.json'
+  expect(JSON.parse(files[file] ?? '{}').version).toBe(1)
   expect(JSON.parse(files[file] ?? '{}').items.map((i: { subject: string }) => i.subject)).toEqual(['Write the parser', 'Test it'])
   await call('in_progress')
   expect(JSON.parse(files[file] ?? '{}').items[0].status).toBe('in_progress')

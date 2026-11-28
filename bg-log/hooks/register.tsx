@@ -31,7 +31,7 @@ async function stateFile($: $T): Promise<string> {
 }
 
 async function save($: $T): Promise<void> {
-  await $.fs.write(await stateFile($), JSON.stringify({ tasks: await read($, tasks) }))
+  await $.fs.write(await stateFile($), JSON.stringify({ version: 1, tasks: await read($, tasks) }))
 }
 
 /** The last part of a file, or null when it cannot be read. */

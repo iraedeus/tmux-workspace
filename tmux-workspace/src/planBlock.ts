@@ -1,14 +1,13 @@
 // The plan block: the agent's plan as a checklist, redrawn when the plan file
 // changes or the pane is resized; q closes. The file is the one the mod hands
-// the workspace (@ws-var-plan on Claude Code's pane), followed as it changes.
+// the workspace (@ws-var-plan on the agent's pane), followed as it changes.
 //
-//   planBlock.ts --pane <claude pane> [--plan <plan.json>]
+//   planBlock.ts --pane <agent pane> [--plan <plan.json>]
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 
-import { renderPlan } from './planView.ts'
-import type { PlanItem } from './planView.ts'
+import { parsePlan, renderPlan } from './planView.ts'
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`)
@@ -27,19 +26,19 @@ function handedFile(): string {
   }
 }
 
-function load(): PlanItem[] {
+function load(): ReturnType<typeof parsePlan> {
   try {
-    const parsed = JSON.parse(readFileSync(planFile, 'utf8')) as { items?: PlanItem[] }
-    return Array.isArray(parsed.items) ? parsed.items : []
+    return parsePlan(readFileSync(planFile, 'utf8'))
   } catch {
-    return []
+    return { items: [] }
   }
 }
 
 function draw(): void {
   const columns = process.stdout.columns ?? 40
   const rows = process.stdout.rows ?? 10
-  const lines = renderPlan(load(), columns, rows)
+  const { items, newer } = load()
+  const lines = renderPlan(items, columns, rows, newer)
   process.stdout.write(`\x1b[H${lines.map(l => `${l}\x1b[K`).join('\r\n')}\x1b[J`)
 }
 

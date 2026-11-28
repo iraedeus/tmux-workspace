@@ -15,7 +15,7 @@
 
 import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 
-import { clock, displayLines, fitAnsi, isOver, labelOf, mark, stateOf } from '../hooks/tail'
+import { clock, displayLines, fitAnsi, isOver, labelOf, mark, parseTasks, stateOf } from '../hooks/tail'
 import type { TaskState } from '../hooks/tail'
 import type { BgTask } from '../types'
 import {
@@ -95,8 +95,7 @@ if (process.argv.includes('--spawn')) {
 
 function loadTasks(): BgTask[] {
   try {
-    const parsed = JSON.parse(readFileSync(stateFile, 'utf8')) as { tasks?: BgTask[] }
-    return Array.isArray(parsed.tasks) ? parsed.tasks : []
+    return parseTasks(readFileSync(stateFile, 'utf8')).tasks
   } catch {
     return []
   }
