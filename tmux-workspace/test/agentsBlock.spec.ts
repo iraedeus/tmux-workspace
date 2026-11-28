@@ -96,3 +96,27 @@ test('q closes the block', async () => {
   t('send-keys', '-t', block, 'q')
   await until('closed', () => !t('list-panes', '-t', main, '-F', '#{pane_id}').includes(block))
 })
+
+test('floating, both graphs go across; ↓ shows the next stage, → the next subtask', async () => {
+  block = t('split-window', '-d', '-h', '-l', '80', '-P', '-F', '#{pane_id}', '-t', main, `${BLOCK} --cwd ${repo} --pane ${main} --float`).trim()
+  await until('drawn', () => screen().includes('ЭТАП 01 · CORE') && screen().includes('✓ S01 ─▶'))
+  t('send-keys', '-t', block, 'j')
+  await until('next stage', () => screen().includes('ЭТАП 02 · VIEW'))
+  t('send-keys', '-t', block, 'k')
+  await until('back', () => screen().includes('ЭТАП 01 · CORE'))
+  t('send-keys', '-t', block, 'l')
+  await until('next subtask', () => screen().includes('S03 Вид · можно начинать'))
+})
+
+test('w lists the works; enter pins the one picked, and picking it again unpins it', async () => {
+  t('send-keys', '-t', block, 'w')
+  await until('listed', () => screen().includes('РАБОТЫ'))
+  t('send-keys', '-t', block, 'j', 'Enter')
+  await until('pinned', () => screen().includes('.agents › other') && screen().includes('закреплена'))
+  assert.equal(t('show-options', '-p', '-qv', '-t', main, '@agents-map-work').trim(), join(repo, '.agents/other'))
+  t('send-keys', '-t', block, 'w')
+  await until('listed again', () => screen().includes('РАБОТЫ'))
+  t('send-keys', '-t', block, 'Enter')
+  await until('unpinned', () => screen().includes('.agents › map'))
+  assert.equal(t('show-options', '-p', '-qv', '-t', main, '@agents-map-work').trim(), '')
+})

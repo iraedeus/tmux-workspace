@@ -2,17 +2,20 @@
 // stages and the subtasks of one stage, with their states. Redrawn when a plan,
 // the branch or a commit changes, or the pane is resized.
 //
-//   agentsBlock.ts --cwd <a folder of the repository> [--pane <agent pane>] [--json]
+//   agentsBlock.ts --cwd <a folder of the repository> [--pane <agent pane>] [--float] [--json]
 //
-// Keys: ↑↓ (k j) move, enter opens the plan at the node in $EDITOR in a tmux
-// popup, s the spec of the subtask's layer, f floats or docks the block, q quits.
+// Docked, ↑↓ (k j) walk the stages and the subtasks; floating (`--float`, both
+// graphs across), ←→ (h l) walk the subtasks and ↑↓ the stages. enter opens
+// the plan at the node in $EDITOR in a tmux popup, s the spec of the
+// subtask's layer, f floats or docks the block, w lists the works to pin one,
+// q quits.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 
 import { chooseWork } from './agents/current.ts'
-import { docked, moveCursor, shownStage, taskGraph } from './agents/panel.ts'
+import { docked, floating, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './agents/panel.ts'
 import type { Cursor } from './agents/panel.ts'
 import { loadWorks } from './agents/works.ts'
 import type { Work } from './agents/works.ts'
@@ -49,6 +52,7 @@ const pane = arg('pane') ?? ''
 const self = process.env.TMUX_PANE ?? ''
 /** Where the pin is kept: on the agent's pane. */
 const PIN = '@agents-map-work'
+const isFloat = process.argv.includes('--float')
 
 let works: Work[] = []
 let work: Work | undefined
@@ -56,6 +60,8 @@ let pinned = ''
 let cursor: Cursor | undefined
 let message: string | undefined
 let seen = ''
+/** The row of the list of works, while it is open. */
+let picking: number | undefined
 
 function gitPath(name: string): string {
   const p = quiet('git', ['-C', root, 'rev-parse', '--git-path', name])
@@ -127,7 +133,9 @@ function reload(): void {
 function draw(): void {
   const columns = process.stdout.columns ?? 44
   const rows = process.stdout.rows ?? 20
-  const canvas = docked({ works, ...(work === undefined ? {} : { work }), pinned: pinned !== '' && work?.dir === pinned, ...(cursor === undefined ? {} : { cursor }), ...(message === undefined ? {} : { message }) }, columns, rows)
+  const view = { works, ...(work === undefined ? {} : { work }), pinned: pinned !== '' && work?.dir === pinned, ...(cursor === undefined ? {} : { cursor }), ...(message === undefined ? {} : { message }) }
+  const canvas =
+    picking !== undefined ? picker(works, work?.dir ?? '', pinned, picking, columns, rows) : isFloat ? floating(view, columns, rows) : docked(view, columns, rows)
   process.stdout.write(`\x1b[H${canvas.lines(true).map(l => `${l}\x1b[K`).join('\r\n')}\x1b[J`)
 }
 
@@ -201,11 +209,47 @@ function toggleFloat(): void {
   child.unref()
 }
 
+/** Pins the work picked from the list on the agent's pane, or unpins it. */
+function pin(index: number): void {
+  const dir = picked(works, index, pinned)
+  if (pane === '') {
+    message = 'Работу закрепляет блок рядом с агентом.'
+    return
+  }
+  quiet('tmux', dir === '' ? ['set-option', '-p', '-u', '-t', pane, PIN] : ['set-option', '-p', '-t', pane, PIN, dir])
+  tick(true)
+}
+
+function onPickerKey(key: string): void {
+  const at = picking ?? 0
+  if (key === '\x1b' || key === 'w' || key === 'q') picking = undefined
+  else if (key === '\x1b[A' || key === 'k') picking = Math.max(0, at - 1)
+  else if (key === '\x1b[B' || key === 'j') picking = Math.min(works.length - 1, at + 1)
+  else if (key === '\r') {
+    picking = undefined
+    pin(at)
+  }
+  draw()
+}
+
+const UP = ['\x1b[A', 'k']
+const DOWN = ['\x1b[B', 'j']
+const LEFT = ['\x1b[D', 'h']
+const RIGHT = ['\x1b[C', 'l']
+
 function onKey(key: string): void {
+  if (key === '\x03') process.exit(0)
+  if (picking !== undefined) return onPickerKey(key)
   message = undefined
-  if (key === 'q' || key === '\x03') process.exit(0)
-  if (work !== undefined && (key === '\x1b[A' || key === 'k')) cursor = moveCursor(work, cursor, -1)
-  else if (work !== undefined && (key === '\x1b[B' || key === 'j')) cursor = moveCursor(work, cursor, 1)
+  if (key === 'q') process.exit(0)
+  if (work !== undefined && isFloat) {
+    if (UP.includes(key)) cursor = moveStage(work, cursor, -1)
+    else if (DOWN.includes(key)) cursor = moveStage(work, cursor, 1)
+    else if (LEFT.includes(key)) cursor = moveTask(work, cursor, -1)
+    else if (RIGHT.includes(key)) cursor = moveTask(work, cursor, 1)
+  } else if (work !== undefined && UP.includes(key)) cursor = moveCursor(work, cursor, -1)
+  else if (work !== undefined && DOWN.includes(key)) cursor = moveCursor(work, cursor, 1)
+  if (key === 'w') picking = Math.max(0, works.findIndex(w => w.dir === work?.dir))
   else if (key === '\r') openPlan()
   else if (key === 's') openSpec()
   else if (key === 'f') toggleFloat()
@@ -217,7 +261,14 @@ process.stdout.write('\x1b[?1049h\x1b[?25l')
 process.on('exit', () => process.stdout.write('\x1b[?25h\x1b[?1049l'))
 process.stdin.setRawMode?.(true)
 process.stdin.setEncoding('utf8')
-process.stdin.on('data', (key: string) => onKey(key))
+/** The keys in a chunk of input: arrows are `ESC [ x`, Esc alone is `ESC`. */
+function keys(chunk: string): string[] {
+  return chunk.match(/\x1b\[[0-9;]*[A-Za-z~]|\x1bO[A-Za-z]|\x1b|[^\x1b]/gu) ?? []
+}
+
+process.stdin.on('data', (chunk: string) => {
+  for (const key of keys(chunk)) onKey(key.replace(/^\x1bO/, '\x1b['))
+})
 process.stdout.on('resize', draw)
 setInterval(tick, 700)
 tick(true)
