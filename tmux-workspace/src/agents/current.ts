@@ -1,7 +1,7 @@
 // Which work, stage and node the panel opens on: the work pinned by hand, else
-// the one the branch names, else the one whose plans changed last; the first
-// stage in progress, or else the first not done; the node in progress, or
-// else the first ready. Pure.
+// the one the agent handed over, else the one the branch names, else the one
+// whose plans changed last; the first stage in progress, or else the first not
+// done; the node in progress, or else the first ready. Pure.
 
 import type { State } from './graph.ts'
 import type { Stage, Work } from './works.ts'
@@ -9,6 +9,8 @@ import type { Stage, Work } from './works.ts'
 export type WorkHints = {
   /** The folder of the work pinned by hand. */
   pinned?: string
+  /** The folder of the work the agent last read or changed a file of, as its adapter handed it over. */
+  agent?: string
   branch?: string
   /** When the work's plans last changed, in ms. */
   changed?: (w: Work) => number
@@ -23,6 +25,8 @@ function branchScore(branch: string, name: string): number {
 export function chooseWork(works: readonly Work[], hints: WorkHints): Work | undefined {
   const pinned = works.find(w => w.dir === hints.pinned)
   if (pinned !== undefined) return pinned
+  const followed = works.find(w => w.dir === hints.agent)
+  if (followed !== undefined) return followed
   if (hints.branch !== undefined) {
     const branch = hints.branch
     const scored = works.map(w => ({ w, score: branchScore(branch, w.name) })).filter(s => s.score > 0)

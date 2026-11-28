@@ -77,3 +77,19 @@ Oldest first. A command has ended once it has `exitCode`; without one, bg-log
 looks for the line Claude Code appends to the output, `[exited with code N]`.
 An adapter for another harness writes `exitCode` instead. Send `task.start`
 when a command starts.
+
+## work
+
+Not a file: the folder of the work in `.agents` the agent is busy with, for
+the agents-map block. An adapter hands it over when the agent reads or changes
+a file of `.agents/<work>/`, and again only when it changes:
+
+```sh
+tmux-workspace set --main "$AGENT_PANE" --set work=/path/repo/.agents/initializers
+```
+
+The block shows that work unless one is pinned by hand (`w` in the block,
+kept in `@agents-map-work` on the agent's pane). A folder that is no work,
+such as `.agents/skills`, is passed over. Without it the block goes by the
+branch's name, then by the plans changed last. The Claude Code adapter hands
+it over after `Read`, `Edit`, `Write`, `MultiEdit` and `NotebookEdit`.

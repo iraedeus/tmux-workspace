@@ -45,3 +45,9 @@ test('the current node: the first in progress, else the first ready, else the fi
   assert.equal(currentNode(nodes('done', 'done'))?.id, 'S02')
   assert.equal(currentNode([]), undefined)
 })
+
+test('the work the agent handed over comes after the pinned one and before the branch; one that is no work is passed over', () => {
+  assert.equal(chooseWork(works, { agent: '/r/.agents/initializers', branch: 'iraedeus/agents-map' })?.name, 'initializers')
+  assert.equal(chooseWork(works, { pinned: '/r/.agents/chat-folders', agent: '/r/.agents/initializers' })?.name, 'chat-folders')
+  assert.equal(chooseWork(works, { agent: '/r/.agents/skills', branch: 'iraedeus/agents-map' })?.name, 'agents-map')
+})

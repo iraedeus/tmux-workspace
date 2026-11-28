@@ -94,6 +94,16 @@ test('a work pinned on the agent\'s pane is shown instead, and said to be pinned
   await until('unpinned', () => screen().includes('.agents › map'))
 })
 
+test('the work the agent handed over (@ws-var-work) is shown; a pinned one still wins', async () => {
+  t('set-option', '-p', '-t', main, '@ws-var-work', join(repo, '.agents/other'))
+  await until('followed', () => screen().includes('.agents › other') && !screen().includes('закреплена'))
+  t('set-option', '-p', '-t', main, '@agents-map-work', join(repo, '.agents/map'))
+  await until('pinned wins', () => screen().includes('.agents › map') && screen().includes('закреплена'))
+  t('set-option', '-p', '-u', '-t', main, '@agents-map-work')
+  t('set-option', '-p', '-u', '-t', main, '@ws-var-work')
+  await until('back to the branch', () => screen().includes('.agents › map') && !screen().includes('закреплена'))
+})
+
 test('q closes the block', async () => {
   t('send-keys', '-t', block, 'q')
   await until('closed', () => !t('list-panes', '-t', main, '-F', '#{pane_id}').includes(block))

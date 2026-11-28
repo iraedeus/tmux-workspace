@@ -11,7 +11,7 @@
 // q quits.
 
 import { execFileSync, spawn } from 'node:child_process'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 
 import { chooseWork } from './agents/current.ts'
@@ -57,6 +57,8 @@ const isFloat = process.argv.includes('--float')
 let works: Work[] = []
 let work: Work | undefined
 let pinned = ''
+/** The work the agent's adapter handed over: `--set work=<folder>`. */
+let followed = ''
 let cursor: Cursor | undefined
 let message: string | undefined
 let seen = ''
@@ -70,7 +72,7 @@ function gitPath(name: string): string {
 
 const headFile = gitPath('HEAD')
 
-/** The pane options the block follows: the pin. */
+/** The pane options the block follows: the pin, and the work the agent's adapter handed over. */
 function paneOptions(): Record<string, string> {
   if (pane === '') return {}
   const out: Record<string, string> = {}
@@ -79,6 +81,15 @@ function paneOptions(): Record<string, string> {
     if (m?.[1] !== undefined) out[m[1]] = m[2] ?? ''
   }
   return out
+}
+
+/** A folder as git names it: through its links. */
+function real(path: string): string {
+  try {
+    return path === '' ? '' : realpathSync(path)
+  } catch {
+    return path
+  }
 }
 
 function mtime(path: string): number {
@@ -127,7 +138,7 @@ function reload(): void {
   const before = work?.dir
   // symbolic-ref names the branch before its first commit too.
   const branch = quiet('git', ['-C', root, 'symbolic-ref', '--short', '-q', 'HEAD'])
-  work = chooseWork(works, { pinned, ...(branch === '' ? {} : { branch }), changed })
+  work = chooseWork(works, { pinned, agent: followed, ...(branch === '' ? {} : { branch }), changed })
   if (work?.dir !== before) cursor = undefined
 }
 
@@ -142,8 +153,9 @@ function draw(): void {
 
 function tick(force = false): void {
   const options = paneOptions()
-  pinned = options[PIN] ?? ''
-  const stamp = [pinned, ...watched().map(f => `${f}:${mtime(f)}`)].join('\n')
+  pinned = real(options[PIN] ?? '')
+  followed = real(options['@ws-var-work'] ?? '')
+  const stamp = [pinned, followed, ...watched().map(f => `${f}:${mtime(f)}`)].join('\n')
   if (stamp === seen && !force) return
   seen = stamp
   reload()
