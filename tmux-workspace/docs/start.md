@@ -15,6 +15,7 @@ At a Claude Code prompt:
 /plugin install tmux-workspace@claude-mods
 /plugin install git-map@claude-mods
 /plugin install agents-map@claude-mods
+/plugin install agents-status@claude-mods
 ```
 
 Start Claude Code inside tmux. The workspace binds as the session starts, and
@@ -45,6 +46,7 @@ Then the plugins:
 ```sh
 tmux-workspace plugin add ~/Projects/claude-mods/git-map
 tmux-workspace plugin add ~/Projects/claude-mods/agents-map
+tmux-workspace plugin add ~/Projects/claude-mods/agents-status
 ```
 
 ## See that it works
@@ -103,6 +105,19 @@ tmux-workspace run --agent aider -- aider --model sonnet
 tmux, in a new tmux session): it attaches the pane, sends `git.change` when
 the repository changes, and detaches when the agent ends. What goes on inside
 the agent needs an adapter of its own: [adapters.md](adapters.md).
+
+## Several agents
+
+With agents-status, each agent's border says which other agents work (◐) or
+wait for you (●), and `j` lists them all; `⏎` goes to one. To start another
+agent on a branch of its own, in a git worktree beside the repository:
+
+```text
+tmux-workspace spawn feat-x
+```
+
+or `n` in that list. `tmux-workspace spawn feat-x --done` takes the worktree
+away once its work is committed.
 
 ## Next
 

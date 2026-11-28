@@ -3,6 +3,20 @@
 tmux-workspace's versions; git-map and agents-map keep their own in their
 `workspace.toml` and `.claude-plugin/plugin.json`.
 
+## 0.5.0 — not released yet
+
+- Turns: `turn.start` and `turn.end` from Claude Code, Codex and agy, and
+  `agent.ask` when an agent asks you something; `attach` and `detach` in the
+  events stream. Codex has six hooks now: trust them again in `/hooks`.
+- Plugins hook events (`[[hook]]` in `workspace.toml`, run in the background
+  after the event), and put a word on the agent's pane (`@ws-badge`, at the
+  right of its border).
+- agents-status, a plugin: each agent's border names the other agents that
+  work or wait for you; `j` lists every agent on the server, `⏎` goes to one,
+  `n` starts one in a worktree.
+- `tmux-workspace spawn <branch>`: an agent in a git worktree beside the
+  repository, in a window of its own; `--done` takes a clean one away.
+
 ## 0.4.0 — 2026-11-28
 
 - tmux-workspace brings no block of its own. agents-map is a plugin beside
