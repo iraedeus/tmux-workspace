@@ -1,0 +1,4 @@
+#!/bin/sh
+# The Antigravity adapter's hook: agy runs it with the event as its argument. See ../../docs/adapters.md.
+here=$(dirname "$(readlink -f "$0")")
+exec node --experimental-strip-types --no-warnings "$here/hook.ts" "$@"

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
 
+import { handle as agyHandle, reply as agyReply } from '../adapters/antigravity/hook.ts'
 import { handle } from '../adapters/codex/hook.ts'
 import { CLI, run, runner } from '../src/cli.ts'
 import { ROOT } from '../src/config.ts'
@@ -434,6 +435,24 @@ test('detachAfter: for an agent that tells no end, the pane detaches once its pr
   assert.equal(t(['show-options', '-p', '-qv', '-t', pane, '@ws-detach-after']).trim(), waiter)
   assert.equal(t(['show-options', '-p', '-qv', '-t', pane, '@ws-main']).trim(), '1')
   await until('detached after the agent ended', () => t(['show-options', '-p', '-qv', '-t', pane, '@ws-main']).trim() === '', 8000)
+  t(['kill-window', '-t', pane])
+})
+
+test('the Antigravity hook: attach on the start, git from run_command, the end of a turn', () => {
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
+  const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
+  const call = (event: string, c: Record<string, unknown> = {}) => agyHandle(event, { conversationId: 'agy-1', workspacePaths: [dir], ...c }, env, t)
+  call('SessionStart')
+  assert.equal(t(['show-options', '-p', '-qv', '-t', pane, '@ws-var-agent']).trim(), 'antigravity')
+  call('PostToolUse', { toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m x', Cwd: dir } } })
+  assert.ok(panes(t, pane).some(p => p.block === 'log'), 'log shows on git.change')
+  call('Stop', { terminationReason: 'model_stop', fullyIdle: true })
+  const lines = readFileSync(join(dir, 'tmux-workspace', 'antigravity', 'hook.log'), 'utf8').trim().split('\n')
+  // No agy here to wait for: the log says so.
+  assert.match(lines[0] ?? '', new RegExp(`SessionStart pane ${pane} by env -> attach \\d+ms \\(no agy process to wait for\\)$`))
+  assert.match(lines.at(-1) ?? '', / Stop pane %\d+ by env -> event turn\.end /)
+  assert.equal(agyReply('Stop'), '{"decision":"stop"}')
+  assert.equal(agyReply('PostToolUse'), '{}')
   t(['kill-window', '-t', pane])
 })
 

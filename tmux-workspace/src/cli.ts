@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { ConfigError, DEFAULT_CONFIG, isEventName, loadConfig, ROOT, userConfigPath } from './config.ts'
+import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
 import { installCodex, removeCodex } from '../adapters/codex/install.ts'
 import { withLock } from './lock.ts'
 import {
@@ -66,9 +67,10 @@ const USAGE = `usage: tmux-workspace <command> [options]
                       around it: attach, git.change from the repository,
                       detach when it ends; outside tmux, in a new session
                       (--agent NAME, default the command's; --no-git)
-  adapter install|remove codex
-                      add the Codex adapter's hooks to Codex's hooks.json,
-                      or take them out ($CODEX_HOME, default ~/.codex)
+  adapter install|remove codex|antigravity
+                      add an adapter's hooks to its agent's hooks.json, or
+                      take them out (Codex: $CODEX_HOME, default ~/.codex;
+                      Antigravity: ~/.gemini/config)
   attach              mark this pane as the agent's, bind, and bring back
                       the project's last layout (or the start layout)
   detach              remember the project's layout, hide the blocks
@@ -207,9 +209,14 @@ function layoutFile(name: string): string {
 function adapterCommand(rest: readonly string[]): string {
   const [verb, name] = rest
   if (name === 'claude-code') return "Claude Code's adapter is this plugin's mod: /plugin install tmux-workspace@claude-mods in Claude Code"
-  if (name !== 'codex') throw new WorkspaceError(`adapter takes install or remove and an adapter: codex (not "${name ?? ''}")`)
-  if (verb === 'install') return installCodex()
-  if (verb === 'remove') return removeCodex()
+  const adapters: Record<string, { install: () => string; remove: () => string }> = {
+    codex: { install: () => installCodex(), remove: () => removeCodex() },
+    antigravity: { install: () => installAntigravity(), remove: () => removeAntigravity() },
+  }
+  const adapter = adapters[name ?? '']
+  if (adapter === undefined) throw new WorkspaceError(`adapter takes install or remove and an adapter: codex, antigravity (not "${name ?? ''}")`)
+  if (verb === 'install') return adapter.install()
+  if (verb === 'remove') return adapter.remove()
   throw new WorkspaceError(`adapter takes install or remove, not "${verb ?? ''}"`)
 }
 
