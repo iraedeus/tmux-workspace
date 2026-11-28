@@ -2,23 +2,16 @@
 // call on stdin and does it in the workspace. It never fails Codex: it prints
 // nothing on stdout (SessionStart's would become the model's context), says
 // what went wrong on stderr, and exits 0. Each call leaves a line in
-// hook.log, beside the plan files: what came, how the pane was found, what
+// hook.log: what came, how the pane was found, what
 // was done, how long it took.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { run, runner } from '../../src/cli.ts'
-import { parsePlan, PLAN_VERSION } from '../../src/planView.ts'
-import type { PlanItem } from '../../src/planView.ts'
 import type { Tmux } from '../../src/workspace.ts'
-import { findPane, hookLog, readStdin, sessionDirOf, stateDirOf } from '../lib/hookIo.ts'
+import { findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
 import { isCodexTui, whatToDo } from './codex.ts'
 import type { HookCall } from './codex.ts'
 
 const dirOf = (env: NodeJS.ProcessEnv) => stateDirOf(env, 'codex')
-
-const isOpen = (items: readonly PlanItem[]) => items.some(i => i.status !== 'completed')
 
 /** Does a hook call, and logs it: event, pane and how it was found, what was done, ms, any error. */
 export function handle(call: HookCall, env: NodeJS.ProcessEnv = process.env, tmux?: Tmux): void {
@@ -35,7 +28,7 @@ export function handle(call: HookCall, env: NodeJS.ProcessEnv = process.env, tmu
     // Not in tmux: no workspace to tell.
     if (place === null) return
     // The tmux server Codex's pane is on: its TMUX tells the tmux command which.
-    act(call, action, place.pane, env, tmux ?? runner({ ...env, TMUX: place.tmux }))
+    act(action, place.pane, tmux ?? runner({ ...env, TMUX: place.tmux }))
   } catch (err) {
     error = ` error: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`
     throw err
@@ -46,7 +39,7 @@ export function handle(call: HookCall, env: NodeJS.ProcessEnv = process.env, tmu
   }
 }
 
-function act(call: HookCall, action: Exclude<ReturnType<typeof whatToDo>, { kind: 'nothing' }>, pane: string, env: NodeJS.ProcessEnv, t: Tmux): void {
+function act(action: Exclude<ReturnType<typeof whatToDo>, { kind: 'nothing' }>, pane: string, t: Tmux): void {
   const ws = (words: string[]) => run([...words, '--main', pane], t)
   switch (action.kind) {
     case 'attach':
@@ -57,16 +50,6 @@ function act(call: HookCall, action: Exclude<ReturnType<typeof whatToDo>, { kind
       return
     case 'event':
       ws(['event', action.name])
-      return
-    case 'plan': {
-      const file = join(sessionDirOf(dirOf(env), call.session_id ?? ''), 'plan.json')
-      const before = existsSync(file) ? parsePlan(readFileSync(file, 'utf8')).items : []
-      mkdirSync(join(file, '..'), { recursive: true })
-      writeFileSync(file, JSON.stringify({ version: PLAN_VERSION, items: action.items }))
-      // A new plan shows the block; an update only hands the file over, so a closed block stays closed.
-      const isNew = !isOpen(before) && isOpen(action.items)
-      ws(isNew ? ['event', 'plan.new', '--set', `plan=${file}`] : ['set', '--set', `plan=${file}`])
-    }
   }
 }
 

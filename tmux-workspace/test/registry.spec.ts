@@ -82,7 +82,7 @@ test('plugins named in the config come last, and win over the registry\'s', () =
     assert.deepEqual(config.blocks.filter(b => b.name === 'lint').map(b => b.root), [mine])
     const list = run(['plugin', 'list'], noServer)
     assert.match(list, /^lint +2\.0\.0 +config +.*lint-2\.0\.0$/m)
-    assert.match(list, /^plan +bundled +/m)
+    assert.match(list, /^agents-map +bundled +/m)
   } finally {
     rmSync(process.env.TMUX_WORKSPACE_CONFIG ?? '')
   }

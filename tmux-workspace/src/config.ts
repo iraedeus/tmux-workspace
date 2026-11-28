@@ -22,13 +22,15 @@ export const BORDERS = ['single', 'double', 'heavy', 'simple'] as const
 export const MENU_BORDERS = ['single', 'rounded', 'double', 'heavy', 'simple', 'padded', 'none'] as const
 
 /**
- * The events the bundled mods send: a background command started, git
- * changed, a new plan began. Any other name is allowed: an adapter or a
- * plugin may send its own.
+ * The events the adapters and git-map send: git changed, the agent ended its
+ * turn. Any other name is allowed: an adapter or a plugin may send its own.
  */
-export const EVENTS = ['task.start', 'git.change', 'plan.new'] as const
+export const EVENTS = ['git.change', 'turn.end'] as const
 
-/** The first names of the known events, kept so older configs and mods still work. */
+/**
+ * The first names of events, kept so older configs still read: `task.start`
+ * and `plan.new` had blocks that are gone, and no one sends them now.
+ */
 const EVENT_ALIASES: Readonly<Record<string, string>> = { task: 'task.start', git: 'git.change', plan: 'plan.new' }
 
 /** An event's name: lowercase words (letters, digits, `-`, `_`) joined by dots. */

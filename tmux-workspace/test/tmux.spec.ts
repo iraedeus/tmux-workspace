@@ -403,17 +403,13 @@ test('the Codex hook run by Codex\'s app server, apart from any pane: the TUI in
   t(['kill-window', '-t', pane])
 })
 
-test('the Codex hook: git from a tool call, the plan, the end of a turn, the end of the session', () => {
+test('the Codex hook: git from a tool call, the end of a turn, the end of the session', () => {
   const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
   const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
   const call = (c: Record<string, unknown>) => handle({ session_id: 'cx-1', cwd: dir, ...c }, env, t)
   call({ hook_event_name: 'SessionStart', source: 'startup' })
   call({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m x' } })
   assert.ok(panes(t, pane).some(p => p.block === 'log'), 'log shows on git.change')
-  call({ hook_event_name: 'PostToolUse', tool_name: 'update_plan', tool_input: { plan: [{ step: 'Write it', status: 'in_progress' }] } })
-  const file = t(['show-options', '-p', '-qv', '-t', pane, '@ws-var-plan']).trim()
-  assert.equal(file, join(dir, 'tmux-workspace', 'codex', 'cx-1', 'plan.json'))
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { version: 1, items: [{ id: '1', subject: 'Write it', status: 'in_progress' }] })
   call({ hook_event_name: 'Stop' })
   call({ hook_event_name: 'SessionEnd' })
   assert.ok(panes(t, pane).every(p => p.block === ''), 'detached: the blocks are hidden')

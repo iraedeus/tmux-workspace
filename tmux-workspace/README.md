@@ -5,19 +5,16 @@ is any program in a tmux pane: a split beside the agent, a floating window or a
 modal one over everything.
 A block comes from a plugin, a folder with a `workspace.toml`; where blocks
 go, their keys and when they show by themselves is your config, over the
-plugins'. The plan and agents-map come with it, git-map and bg-log are plugins
-of their own; lazygit, btop or `watch pytest` are one `[[block]]` each.
+plugins'. agents-map comes with it, git-map is a plugin of its own; lazygit,
+btop or `watch pytest` are one `[[block]]` each.
 
 ```
-── ✳ Claude Code ──────────────────────────────────┬── git-map ─────────────────────
- ❯ Run the tests in the background                 │ ● 241d3c4 fix: matcher hook  [main]*
-                                                   │ ○ 7e0c172 Merge #75
- ● Bash(poetry run pytest -q)                      │ ├─╮
-   └ Running in the background                     │ │ ○ d371cfd feat: export matchers
-                        ┌── bg-log ─────────────────────────────┐
-                        │ ✓ Run tests  ⠏ pytest -q              │
-                        │ ........................... [ 93%]    │
-                        └───────────────────────────────────────┘
+── agents-map ─────────────┬── ✳ Claude Code ───────────────────┬── git-map ───────────────
+.agents › matchers         │ ❯ Add the matcher hook and test it │ ● 241d3c4 fix: matcher hook
+ЭТАПЫ        2 из 3 приняты│                                    │ ○ 7e0c172 Merge #75
+✓ 01 hook          241d3c4 │ ● Bash(poetry run pytest -q)       │ ├─╮
+✓ 02 tests         7e0c172 │   └ 41 passed                      │ │ ○ d371cfd feat: export
+● 03 export                │                                    │ │ │
 ```
 
 ## What it needs
@@ -42,13 +39,12 @@ your tmux config:
 run-shell "~/Projects/claude-mods/tmux-workspace/cli/tmux-workspace bind"
 ```
 
-git-map and bg-log, installed in Claude Code the same way, add their blocks to
-the workspace when a session starts. Without Claude Code, add them by hand
-once ([docs/plugins.md](docs/plugins.md)):
+git-map, installed in Claude Code the same way, adds its block to the
+workspace when a session starts. Without Claude Code, add it by hand once
+([docs/plugins.md](docs/plugins.md)):
 
 ```sh
 tmux-workspace plugin add ~/Projects/claude-mods/git-map
-tmux-workspace plugin add ~/Projects/claude-mods/bg-log
 ```
 
 ## Other agents
@@ -62,9 +58,9 @@ tmux-workspace run --agent gemini -- npx @google/gemini-cli
 ```
 
 It attaches the pane, sends `git.change` when the repository changes and
-detaches when the agent ends. What goes on inside the agent (its plan, its
-background commands) needs an adapter that follows it; Claude Code's is this
-plugin's mod. How to write one: [docs/adapters.md](docs/adapters.md).
+detaches when the agent ends. What goes on inside the agent (the work of
+`.agents` it is busy with, the end of its turn) needs an adapter that follows
+it; Claude Code's is this plugin's mod. How to write one: [docs/adapters.md](docs/adapters.md).
 
 Codex has one, as hooks in its own `hooks.json`:
 
@@ -73,7 +69,7 @@ tmux-workspace adapter install codex   # then trust them in Codex: /hooks
 ```
 
 Then Codex started in tmux, plain `codex`, attaches its pane, sends
-`git.change` and `turn.end`, and fills the plan block from its `update_plan`.
+`git.change` and `turn.end`.
 
 Antigravity CLI (`agy`) has one too, an entry in its `~/.gemini/config/hooks.json`:
 
@@ -132,28 +128,19 @@ Resizing from the keyboard, besides `+` and `-`: tmux's own `prefix` with
 `0` (all of it).
 
 From Claude Code's prompt: `/ws` opens the menu, `/ws git-map` shows or hides a
-block, `/ws layout side` switches layouts, `/ws layouts`, `/ws save`,
+block, `/ws layout git` switches layouts, `/ws layouts`, `/ws save`,
 `/ws restore`, `/ws list`.
 
 ## Strips and floating views
 
-Blocks with the same `place` share one strip: with git-map and bg-log both on
-`right`, they stack in one column on the right, in the order of the config,
-each taking its `share` of the column. Floating a block takes it out of its
+Blocks with the same `place` share one strip: two blocks on `right` stack in
+one column on the right, by their `order`, each taking its `share` of the
+column. Floating a block takes it out of its
 strip; docking puts it back.
 
 A block may look different while it floats: `float_cmd` runs instead of `cmd`
 then. git-map's floating view is its mini-map, branches and hashes without
 the subjects; docked, it is the full graph again.
-
-## The plan block
-
-The agent's plan as a checklist: done, in progress (in its present tense:
-"Writing the parser") and to do, with the count done at the top. The Claude Code
-mod follows Claude's task tools (TodoWrite, TaskCreate, TaskUpdate, TaskList) into
-a file per session. A new plan pops the block up floating at the top right;
-later updates redraw it without reopening it once you closed it. `p` shows it
-in the right strip, between git-map and bg-log.
 
 ## The agents-map block
 
@@ -214,32 +201,31 @@ name = "focus"
 blocks = []
 
 [[layout]]
-name = "side"
-blocks = ["git-map", "bg-log"]
+name = "both"
+blocks = ["git-map", "agents-map"]
 ```
 
 ## Events
 
 Something that happened, by name: `tmux-workspace event <name>` shows every
-block whose `show` lists it, at its `event_place`. The bundled mods send:
+block whose `show` lists it, at its `event_place`. What sends them now:
 
 | Event | When | Sent by |
 |---|---|---|
-| `task.start` | the agent started a background command | bg-log |
-| `git.change` | git changed: the agent ran git | git-map |
-| `plan.new` | the agent made a new plan | the Claude Code and Codex adapters |
+| `git.change` | git changed: the agent ran git | git-map, `run`, the Codex and Antigravity adapters |
 | `turn.end` | the agent ended its turn: your move | the Codex and Antigravity adapters |
 
 Any other name is an event too: lowercase words joined by dots, as
 `build.failed`. A plugin or a script sends it the same way, and a block lists
-it in `show`. The first names, `task`, `git` and `plan`, still work.
+it in `show`. Older configs' names still read: `task`, `git`, `plan`, and
+`task.start` and `plan.new`, which nothing sends now.
 
 ```sh
 tmux-workspace event build.failed --set log=/tmp/build.log   # {log} in the block's cmd
 ```
 
-The plan block and bg-log read files any adapter can write: their formats,
-versioned, are in [docs/formats.md](docs/formats.md).
+What an adapter hands over for agents-map (`work`) is in
+[docs/formats.md](docs/formats.md).
 
 ## Config
 
@@ -294,18 +280,11 @@ height = "80%"
 | `order` | its place in a strip it shares: lower first | `100` |
 | `enabled` | in your config: `false` takes a plugin's block out | `true` |
 
-bg-log by default: its key and the layouts put it in the right strip; a
-background command the agent starts pops it up floating at the bottom right, and
-it closes 8 seconds after the last command ends while it still floats. Dock it
-with `x` to keep it. Opened before the session's first command, it picks the
-commands up once they start.
-
 In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{agent}` which agent
 it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{root}` the
-folder of the plugin that brought the block, and any value a mod hands over
-(bg-log hands over `{state}`). Values are quoted for the shell. `{blocks}` is
-the folder older configs named (`{blocks}/plan` and `{blocks}/agents` still
-run).
+folder of the plugin that brought the block, and any value an adapter hands
+over (`{work}`). Values are quoted for the shell. `{blocks}` is the folder
+older configs named (`{blocks}/agents` still runs).
 
 Colours are terminal colour names (`green`, `brightblack`, `colour111`), so the
 borders take the terminal's theme. tmux panes have no rounded corners; menus do.
@@ -320,22 +299,20 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
   plugin's mod, in `adapters/claude-code`; it also answers `/ws`. `run` is
   the one for any other CLI.
 - Blocks come from plugins ([docs/plugins.md](docs/plugins.md)): the bundled
-  `plugins/plan` and `plugins/agents-map`, the ones `plugin add` keeps in the
+  `plugins/agents-map`, the ones `plugin add` keeps in the
   registry, and the config's `[[plugin]]`s. The config goes over them.
-- bg-log and git-map look for `@ws-cli`. When it is set, their mods add their
-  plugins with `plugin add`, bg-log reports a background command as the
-  `task.start` event and git-map reports git as `git.change`, and neither
-  opens its own floating window.
-- `event` and `set` are written down per tmux server; `watch` follows them, and
-  so does the plan block.
+- git-map looks for `@ws-cli`. When it is set, its mod adds its plugin with
+  `plugin add`, reports git as `git.change`, and opens no floating window of
+  its own.
+- `event` and `set` are written down per tmux server; `watch` follows them.
 
 ## Undo
 
 - `tmux-workspace unbind` puts back the key, tmux's own mouse bindings and
   every option `bind` changed (it keeps them in `@ws-saved-*` and
   `@ws-before-*`); remove the `run-shell` line if you added one.
-- `/plugin uninstall tmux-workspace`: git-map and bg-log go back to their own
-  floating windows.
+- `/plugin uninstall tmux-workspace`: git-map goes back to its own floating
+  windows.
 - `tmux-workspace plugin remove <name>` takes a plugin out of the registry.
 - Saved layouts, the registry (`plugins.json`) and the events are in
   `~/.local/state/tmux-workspace`, the config in `~/.config/tmux-workspace`.

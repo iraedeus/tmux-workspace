@@ -3,7 +3,7 @@
 A plugin is a folder with a `workspace.toml`: it names the plugin and the
 blocks it brings. The workspace reads the plugins' blocks first, then the
 default config over them, then your config over that. The core knows nothing
-of any one block: git-map, the plan and agents-map are plugins like any other.
+of any one block: git-map and agents-map are plugins like any other.
 
 ## The manifest
 
@@ -30,9 +30,8 @@ folder. A manifest has no layouts and no `[workspace]`: those are the
 config's.
 
 `order` places a block in a strip it shares: lower first, then in the order
-the blocks came. The bundled blocks leave room between them: git-map 10, the
-plan 20, bg-log 30, agents-map 40. Without `order` a block comes after them
-(100).
+the blocks came. git-map is 10 and agents-map 40, with room between them;
+without `order` a block comes after them (100).
 
 A tmux-workspace that speaks another `api` than the manifest's leaves the
 plugin out rather than guess at it.
@@ -42,8 +41,7 @@ plugin out rather than guess at it.
 From three places, in this order; a plugin of a name an earlier place had
 takes its place, so a copy of your own replaces a bundled one:
 
-1. **Bundled**: the folders of tmux-workspace's `plugins/`, `plan` and
-   `agents-map`.
+1. **Bundled**: the folders of tmux-workspace's `plugins/`: `agents-map`.
 2. **The registry**, which `plugin add` keeps
    (`~/.local/state/tmux-workspace/plugins.json`, or under `$XDG_STATE_HOME`):
 
@@ -85,7 +83,7 @@ place = "right"
 
 ```toml
 [[block]]
-name = "bg-log"
+name = "agents-map"
 enabled = false
 ```
 
@@ -123,7 +121,7 @@ Each line is one JSON record:
 
 ```json
 {"v":1,"kind":"event","name":"git.change","main":"%3","vars":{},"at":1764288000000}
-{"v":1,"kind":"set","main":"%3","vars":{"plan":"/path/plan.json"},"at":1764288000100}
+{"v":1,"kind":"set","main":"%3","vars":{"work":"/repo/.agents/initializers"},"at":1764288000100}
 ```
 
 | Field | Means |
@@ -136,8 +134,8 @@ Each line is one JSON record:
 | `at` | milliseconds since the epoch |
 
 Without `--main`, every pane's. `watch` lasts until whoever reads its output
-goes away. A block in TypeScript can follow the file itself, as the plan
-block does: `watchEvents` in `src/events.ts`.
+goes away. A block in TypeScript can follow the file itself, without a
+process in between: `watchEvents` in `src/events.ts`.
 
 The records are kept per tmux server, in
 `~/.local/state/tmux-workspace/events/<socket>.jsonl`. Past 256 KB the file is
@@ -193,7 +191,7 @@ A block is any program: it draws on its pane's terminal, reads its keys, and
 ends when you close it. What it may rely on:
 
 - `{root}`, `{cwd}`, `{main}`, `{agent}`, `{origin}` and the values adapters
-  hand over (`{plan}`, `{state}`, `{work}`) in its command;
+  hand over (`{work}`) in its command;
 - `@ws-cli` on the server: the `tmux-workspace` command, for `watch`, `event`
   or `set`;
 - `@ws-block` on its own pane: its block's name;

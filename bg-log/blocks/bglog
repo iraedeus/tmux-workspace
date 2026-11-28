@@ -1,5 +1,0 @@
-#!/bin/sh
-# bg-log's window as a tmux-workspace block: the output of the agent's background commands.
-here=$(dirname "$(readlink -f "$0")")
-tui="$here/../tui"
-exec node --experimental-strip-types --no-warnings --import "$tui/loader.mjs" "$tui/pane.ts" "$@"

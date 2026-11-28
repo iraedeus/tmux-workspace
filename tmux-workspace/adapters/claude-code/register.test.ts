@@ -70,8 +70,8 @@ test('/ws opens the menu, /ws <block> toggles it, layouts, save and restore pass
 })
 
 test('/ws says what went wrong, and that it needs tmux', async ($, on) => {
-  engine(on, '%7', { exitCode: 1, stdout: '', stderr: 'tmux-workspace: no block "lazygit" in the config (blocks: git-map, bg-log)\n' })
-  expect(await $.command.run(ws('lazygit'))).toEqual({ text: 'no block "lazygit" in the config (blocks: git-map, bg-log)' })
+  engine(on, '%7', { exitCode: 1, stdout: '', stderr: 'tmux-workspace: no block "lazygit" in the config (blocks: git-map, plan)\n' })
+  expect(await $.command.run(ws('lazygit'))).toEqual({ text: 'no block "lazygit" in the config (blocks: git-map, plan)' })
 })
 
 test('outside tmux nothing runs and /ws says why', async ($, on) => {
@@ -81,25 +81,12 @@ test('outside tmux nothing runs and /ws says why', async ($, on) => {
   expect(cli(runs)).toEqual([])
 })
 
-test("the agent's plan goes to a file the plan block follows; a new plan shows the block", async ($, on) => {
+test('the task tools hand the workspace nothing: there is no plan block', async ($, on) => {
   const { runs, files } = engine(on)
-  const todos = (status: string) => [
-    { content: 'Write the parser', status, activeForm: 'Writing the parser' },
-    { content: 'Test it', status: 'pending', activeForm: 'Testing it' },
-  ]
-  const call = (status: string) =>
-    $.classic.PostToolUse({ tool_name: 'TodoWrite', tool_input: { todos: todos(status) }, tool_response: {}, tool_use_id: `t-${status}` })
-  await call('pending')
-  const file = '/data/sessions/s1/plan.json'
-  expect(JSON.parse(files[file] ?? '{}').version).toBe(1)
-  expect(JSON.parse(files[file] ?? '{}').items.map((i: { subject: string }) => i.subject)).toEqual(['Write the parser', 'Test it'])
-  await call('in_progress')
-  expect(JSON.parse(files[file] ?? '{}').items[0].status).toBe('in_progress')
-  // A new plan shows the block; an update only hands the file over, so a closed block stays closed.
-  expect(cli(runs)).toEqual([
-    ['event', 'plan.new', '--main', '%7', '--set', `plan=${file}`],
-    ['set', '--main', '%7', '--set', `plan=${file}`],
-  ])
+  const todos = [{ content: 'Write the parser', status: 'pending', activeForm: 'Writing the parser' }]
+  await $.classic.PostToolUse({ tool_name: 'TodoWrite', tool_input: { todos }, tool_response: {}, tool_use_id: 't-1' })
+  expect(cli(runs)).toEqual([])
+  expect(Object.keys(files)).toEqual([])
 })
 
 test('reading or editing a file of a work in .agents hands the work over, once while it stays the same', async ($, on) => {

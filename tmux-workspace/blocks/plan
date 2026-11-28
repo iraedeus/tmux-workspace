@@ -1,4 +1,0 @@
-#!/bin/sh
-# Kept for configs that name {blocks}/plan: the plan block is the plan plugin's now.
-here=$(dirname "$(readlink -f "$0")")
-exec "$here/../plugins/plan/plan" "$@"

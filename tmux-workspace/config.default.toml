@@ -8,8 +8,7 @@
 # folder,  {main} the agent's pane,  {agent} which agent (claude-code, codex),
 # {origin} `event` when an event showed the block and `key` when you did,
 # {root} the folder of the plugin that brought the block (docs/plugins.md),
-# {name} any value a mod handed over (bg-log hands over {state},
-# tmux-workspace's own mod {plan}).
+# {name} any value an adapter handed over (the work of .agents as {work}).
 
 [workspace]
 key = "W"              # prefix W opens the menu
@@ -20,9 +19,9 @@ active = "green"       # terminal colour names: the colours come from the termin
 inactive = "brightblack"
 menu_border = "rounded"
 
-# Blocks come from plugins (docs/plugins.md): plan and agents-map are bundled
-# (plugins/), git-map and bg-log add themselves when their Claude Code mods
-# start, or `tmux-workspace plugin add <folder>` adds them. Blocks with the
+# Blocks come from plugins (docs/plugins.md): agents-map is bundled
+# (plugins/), git-map adds itself when its Claude Code mod starts, or
+# `tmux-workspace plugin add <folder>` adds a plugin. Blocks with the
 # same place share one strip, stacked by `order`. Your config changes a block
 # by its name like any other.
 
@@ -35,14 +34,6 @@ blocks = []
 [[layout]]
 name = "git"
 blocks = ["git-map"]
-
-[[layout]]
-name = "side"
-blocks = ["git-map", "bg-log"]
-
-[[layout]]
-name = "work"
-blocks = ["git-map", "plan", "bg-log"]
 
 # Any program is a block. With lazygit installed:
 #

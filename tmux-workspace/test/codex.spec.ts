@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { addHooks, isCodexTui, isGitCommand, planFromUpdate, removeHooks, whatToDo } from '../adapters/codex/codex.ts'
+import { addHooks, isCodexTui, isGitCommand, removeHooks, whatToDo } from '../adapters/codex/codex.ts'
 import { pickTui, placeOf, tmuxOfAncestors } from '../adapters/lib/panes.ts'
 import type { Proc } from '../adapters/lib/panes.ts'
 
 const HOOK = '/opt/tmux workspace/adapters/codex/hook'
 
-test('the hooks it adds: start, end, git and the plan from tool calls, the end of a turn', () => {
+test('the hooks it adds: start, end, git from tool calls, the end of a turn', () => {
   const file = addHooks({}, HOOK)
   assert.deepEqual(Object.keys(file.hooks ?? {}).sort(), ['PostToolUse', 'SessionEnd', 'SessionStart', 'Stop'])
   const start = file.hooks?.SessionStart?.[0]
@@ -17,7 +17,7 @@ test('the hooks it adds: start, end, git and the plan from tool calls, the end o
   assert.equal(start?.hooks[0]?.async, true)
   // SessionEnd is always waited for, at most 3 s.
   assert.deepEqual(file.hooks?.SessionEnd?.[0]?.hooks[0], { type: 'command', command: `'${HOOK}'`, timeout: 3 })
-  assert.equal(file.hooks?.PostToolUse?.[0]?.matcher, '^(Bash|update_plan)$')
+  assert.equal(file.hooks?.PostToolUse?.[0]?.matcher, '^Bash$')
 })
 
 test('adding keeps the hooks already there, and adding again replaces its own', () => {
@@ -41,17 +41,6 @@ test('a command that runs git, however it is written', () => {
     assert.equal(isGitCommand(c), true, JSON.stringify(c))
   }
   for (const c of ['gitk', 'ls .git', 'echo digit', 'npm test', undefined, 5]) assert.equal(isGitCommand(c), false, JSON.stringify(c))
-})
-
-test('update_plan\'s steps as the plan file\'s items', () => {
-  const input = { explanation: 'x', plan: [{ step: 'Read the code', status: 'completed' }, { step: 'Write it', status: 'in_progress' }, { step: '', status: 'pending' }, { step: 'Test', status: 'odd' }] }
-  assert.deepEqual(planFromUpdate(input), [
-    { id: '1', subject: 'Read the code', status: 'completed' },
-    { id: '2', subject: 'Write it', status: 'in_progress' },
-    { id: '4', subject: 'Test', status: 'pending' },
-  ])
-  assert.equal(planFromUpdate({ plan: 'no' }), null)
-  assert.equal(planFromUpdate(null), null)
 })
 
 const proc = (p: Partial<Proc> & { pid: number }): Proc => ({ ppid: 1, args: [], cwd: '/', start: 0, ...p })
@@ -89,8 +78,8 @@ test('what each hook does', () => {
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'Stop' }), { kind: 'event', name: 'turn.end' })
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m x' } }), { kind: 'event', name: 'git.change' })
   assert.deepEqual(whatToDo({ ...base, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }), { kind: 'nothing' })
-  const plan = whatToDo({ ...base, hook_event_name: 'PostToolUse', tool_name: 'update_plan', tool_input: { plan: [{ step: 'a', status: 'pending' }] } })
-  assert.deepEqual(plan, { kind: 'plan', items: [{ id: '1', subject: 'a', status: 'pending' }] })
+  // There is no plan block: update_plan is nothing to the workspace.
+  assert.deepEqual(whatToDo({ ...base, hook_event_name: 'PostToolUse', tool_name: 'update_plan', tool_input: { plan: [{ step: 'a', status: 'pending' }] } }), { kind: 'nothing' })
   assert.deepEqual(whatToDo({ hook_event_name: 'Mystery' }), { kind: 'nothing' })
 })
 

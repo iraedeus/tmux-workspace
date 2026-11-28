@@ -11,10 +11,6 @@
       "source": "./git-map"
     },
     {
-      "name": "bg-log",
-      "source": "./bg-log"
-    },
-    {
       "name": "tmux-workspace",
       "source": "./tmux-workspace"
     }

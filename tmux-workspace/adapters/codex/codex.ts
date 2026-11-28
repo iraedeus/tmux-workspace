@@ -4,7 +4,6 @@
 // call, finds the pane and does it.
 
 import { shellQuote } from '../../src/workspace.ts'
-import type { PlanItem } from '../../src/planView.ts'
 import { nameOf } from '../lib/panes.ts'
 import type { Proc } from '../lib/panes.ts'
 
@@ -30,7 +29,7 @@ function ourGroups(hook: string): Record<string, Group> {
   return {
     SessionStart: { matcher: 'startup|resume', hooks: [bg] },
     SessionEnd: { hooks: [{ type: 'command', command, timeout: 3 }] },
-    PostToolUse: { matcher: '^(Bash|update_plan)$', hooks: [bg] },
+    PostToolUse: { matcher: '^Bash$', hooks: [bg] },
     Stop: { hooks: [bg] },
   }
 }
@@ -59,20 +58,6 @@ export function isGitCommand(command: unknown): boolean {
   return typeof text === 'string' && /(^|[\s;&|(])git(\s|$)/.test(text)
 }
 
-const STATUSES: readonly string[] = ['pending', 'in_progress', 'completed']
-
-/** update_plan's arguments as plan items, numbered by step; null when they hold no plan. */
-export function planFromUpdate(input: unknown): PlanItem[] | null {
-  const plan = typeof input === 'object' && input !== null ? (input as { plan?: unknown }).plan : undefined
-  if (!Array.isArray(plan)) return null
-  return plan.flatMap((s, i) => {
-    const r = typeof s === 'object' && s !== null ? (s as Record<string, unknown>) : {}
-    if (typeof r.step !== 'string' || r.step === '') return []
-    const status = typeof r.status === 'string' && STATUSES.includes(r.status) ? (r.status as PlanItem['status']) : 'pending'
-    return [{ id: String(i + 1), subject: r.step, status }]
-  })
-}
-
 /** Codex's TUI: `codex`, not its app server or its code-mode host. */
 export function isCodexTui(p: Proc): boolean {
   return nameOf(p) === 'codex' && !p.args.includes('app-server')
@@ -85,7 +70,6 @@ export type Action =
   | { kind: 'attach' }
   | { kind: 'detach' }
   | { kind: 'event'; name: string }
-  | { kind: 'plan'; items: PlanItem[] }
   | { kind: 'nothing' }
 
 /** What a hook call does in the workspace. */
@@ -99,10 +83,6 @@ export function whatToDo(call: HookCall): Action {
     case 'Stop':
       return { kind: 'event', name: 'turn.end' }
     case 'PostToolUse': {
-      if (call.tool_name === 'update_plan') {
-        const items = planFromUpdate(call.tool_input)
-        return items === null ? { kind: 'nothing' } : { kind: 'plan', items }
-      }
       const command = typeof call.tool_input === 'object' && call.tool_input !== null ? (call.tool_input as { command?: unknown }).command : undefined
       return call.tool_name === 'Bash' && isGitCommand(command) ? { kind: 'event', name: 'git.change' } : { kind: 'nothing' }
     }

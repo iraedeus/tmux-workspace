@@ -7,9 +7,8 @@ follow Claude Code, Codex, Antigravity, or any CLI run through `run`.
 
 | Folder | What |
 |---|---|
-| [`tmux-workspace/`](tmux-workspace/README.md) | the workspace: the command, the config, the adapters, the plan and agents-map plugins |
+| [`tmux-workspace/`](tmux-workspace/README.md) | the workspace: the command, the config, the adapters, the agents-map plugin |
 | [`git-map/`](git-map/README.md) | a git graph: a workspace plugin, or a floating window of its own |
-| [`bg-log/`](bg-log/) | the output of Claude's background commands: a workspace plugin, or a window of its own |
 
 How to write a plugin: [tmux-workspace/docs/plugins.md](tmux-workspace/docs/plugins.md).
 
@@ -19,7 +18,6 @@ How to write a plugin: [tmux-workspace/docs/plugins.md](tmux-workspace/docs/plug
 /plugin marketplace add iraedeus/tmux-workspace
 /plugin install tmux-workspace@claude-mods
 /plugin install git-map@claude-mods      # its block adds itself to the workspace
-/plugin install bg-log@claude-mods
 ```
 
 Without Claude Code, see [tmux-workspace/README.md](tmux-workspace/README.md#install).

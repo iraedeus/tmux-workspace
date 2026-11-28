@@ -28,11 +28,11 @@ any language.
    On a pane attached already it binds and names the agent again, and
    leaves the layout as it is.
 
-2. **Send events** as things happen, and hand over the files the blocks read:
+2. **Send events** as things happen, and hand over what the blocks read:
 
    ```sh
-   tmux-workspace event plan.new --main "$TMUX_PANE" --set plan=/path/plan.json
-   tmux-workspace set --main "$TMUX_PANE" --set plan=/path/plan.json
+   tmux-workspace event turn.end --main "$TMUX_PANE"
+   tmux-workspace set --main "$TMUX_PANE" --set work=/path/repo/.agents/initializers
    ```
 
    The known events, the names any other may take, and the files they come
@@ -70,8 +70,8 @@ exits with the command's code. Outside tmux, it first starts a tmux session
 to do this in. `--no-git` leaves the repository unwatched.
 
 Ctrl+C and the other keys go to the agent; `run` stays until the agent ends.
-What `run` cannot see is what goes on inside the agent: its plan, its
-background commands. For those, an adapter has to follow the agent itself;
+What `run` cannot see is what goes on inside the agent: the work of
+`.agents` it is busy with, the end of its turn. For those, an adapter has to follow the agent itself;
 `run` and such an adapter may work together, `run` for the pane and the
 repository, the agent's hooks for the rest.
 
@@ -92,14 +92,12 @@ and trust them.
 |---|---|
 | `SessionStart` (`startup`, `resume`) | `attach --agent codex` |
 | `PostToolUse` `Bash` running git | `git.change` |
-| `PostToolUse` `update_plan` | the plan file, then `plan.new` for a new plan, `set` for an update |
 | `Stop` | `turn.end` |
 | `SessionEnd` | `detach` |
 
 All but `SessionEnd` run in the background, so the agent never waits on
 them. Codex in code mode calls its tools from code; the hooks fire for those
-calls too. Codex writes no background command's output to a file, so bg-log
-has nothing to show for it yet.
+calls too.
 
 Codex's hooks are often run by its app server, a daemon apart from any tmux
 pane, with no `TMUX` in its environment. So the hook finds Codex's pane, in
@@ -147,8 +145,7 @@ answers `{}`, and lets a Stop through.
 agy sends no end of session, so the hook leaves a waiter, in a process
 session of its own, that looks at agy's process each second and detaches
 the pane once it is gone (one per pane; it ends by itself if the pane is
-detached some other way). agy has no plan tool for the plan block, and
-writes no background command's output to a file for bg-log. The pane is
+detached some other way). The pane is
 found as for Codex, with agy's TUI for Codex's; each call leaves a line in
 `~/.local/state/tmux-workspace/antigravity/hook.log`.
 

@@ -61,8 +61,8 @@ const USAGE = `usage: tmux-workspace <command> [options]
   layouts             the layouts by key
   save [name]         remember which blocks are shown and where
   restore [name]      bring back what save remembered
-  event <name>        show the blocks that show on it (task.start,
-                      git.change, plan.new, or any name a plugin sends)
+  event <name>        show the blocks that show on it (git.change,
+                      turn.end, or any name a plugin sends)
   set                 keep the --set values for the block commands
   menu [--wait]       open the menu                 (--pane %N, --client, --at pane);
                       --wait: stay until it closes, then run the choice

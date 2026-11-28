@@ -16,7 +16,7 @@
 # A block you do not want:
 #
 # [[block]]
-# name = "bg-log"
+# name = "agents-map"
 # enabled = false
 
 # Any program is a block of your own: it needs a command.

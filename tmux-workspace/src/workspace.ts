@@ -688,7 +688,7 @@ export function bindings(config: Config, cli: string): { table: string; key: str
   if (config.look.mouse) {
     const onPane = (args: string) => ['run-shell', '-t', '=', '-b', args]
     // The menu opens in the middle, over the agent: over a block that redraws
-    // all the time (bg-log's spinner) tmux would paint the block through it.
+    // all the time (a spinner, say) tmux would paint the block through it.
     out.push(
       { table: 'root', key: 'MouseDown3Border', command: onPane(menuAt('centre')) },
       { table: 'root', key: 'MouseDown1Control6', command: onPane(menuAt('centre')) },
@@ -727,7 +727,7 @@ export function isSupported(version: string): boolean {
  * undoes the last binding first.
  */
 export function bind(t: Tmux, config: Config, cli: string, configPath: string): void {
-  // An older server keeps git-map's and bg-log's own windows: nothing is bound.
+  // An older server keeps git-map's own windows: nothing is bound.
   const version = t(['display-message', '-p', '#{version}']).trim()
   if (!isSupported(version)) {
     throw new WorkspaceError(`the tmux server is ${version}; the workspace needs 3.8 or newer (restart tmux after upgrading)`)

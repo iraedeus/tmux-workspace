@@ -111,24 +111,22 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
   }
 })
 
-test('with git-map and bg-log added, the default config and the bundled plugins give the blocks and layouts as before', () => {
+test('with git-map added, the default config and the bundled plugins give the blocks and layouts as before', () => {
   const state = mkdtempSync(join(tmpdir(), 'ws-default-'))
   const env = { TMUX_WORKSPACE_CONFIG: '/nowhere/config.toml', XDG_STATE_HOME: state }
   try {
     const bare = loadConfig(env)
-    assert.deepEqual(bare.config.blocks.map(b => b.name), ['plan', 'agents-map'])
-    assert.deepEqual(bare.config.layouts.map(l => [l.name, l.blocks]), [['focus', []], ['git', []], ['side', []], ['work', ['plan']]])
+    assert.deepEqual(bare.config.blocks.map(b => b.name), ['agents-map'])
+    assert.deepEqual(bare.config.layouts.map(l => [l.name, l.blocks]), [['focus', []], ['git', []]])
     assert.match(bare.warnings.join('\n'), /\[\[layout\]\] "git": no block "git-map" \(its plugin is not there\)/)
 
-    for (const name of ['git-map', 'bg-log']) addPlugin(registryPath(env), join(ROOT, '..', name))
+    addPlugin(registryPath(env), join(ROOT, '..', 'git-map'))
     const { config, warnings } = loadConfig(env)
     assert.deepEqual(warnings, [])
     assert.deepEqual(
       config.blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined, b.plugin]),
       [
         ['git-map', 'right', undefined, 'g', true, 'git-map'],
-        ['plan', 'right', 'float', 'p', false, 'plan'],
-        ['bg-log', 'right', 'float', 'b', false, 'bg-log'],
         ['agents-map', 'left', undefined, 'a', true, 'agents-map'],
       ],
     )
@@ -137,8 +135,6 @@ test('with git-map and bg-log added, the default config and the bundled plugins 
       [
         ['1', 'focus', []],
         ['2', 'git', ['git-map']],
-        ['3', 'side', ['git-map', 'bg-log']],
-        ['4', 'work', ['git-map', 'plan', 'bg-log']],
       ],
     )
     for (const b of config.blocks) {
