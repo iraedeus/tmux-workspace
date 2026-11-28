@@ -5,7 +5,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { ConfigError, isEventName, ROOT, userConfigPath } from './config.ts'
+import { canonicalEvent, ConfigError, isEventName, ROOT, stateDir, userConfigPath } from './config.ts'
+import { appendRecord, EVENTS_VERSION, eventsPath, watchEvents } from './events.ts'
+import type { EventRecord } from './events.ts'
 import { loadConfig } from './load.ts'
 import { addPlugin, registryPath, removePlugin } from './registry.ts'
 import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
@@ -69,6 +71,9 @@ const USAGE = `usage: tmux-workspace <command> [options]
                       around it: attach, git.change from the repository,
                       detach when it ends; outside tmux, in a new session
                       (--agent NAME, default the command's; --no-git)
+  watch               the events and the values handed over, as JSON lines,
+                      as they come (--main %N: that pane's only; --since
+                      start: what is written already first)
   plugin add <folder>  add the plugin in that folder (its workspace.toml):
                       its blocks join the config; again from a new folder,
                       it replaces the old one
@@ -102,9 +107,6 @@ const BLOCKS = join(ROOT, 'blocks')
 /** What `init` writes: a short config of examples, over the default one. */
 const INIT_CONFIG = join(ROOT, 'config.init.toml')
 
-function stateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tmux-workspace')
-}
 
 export function runner(env: NodeJS.ProcessEnv = process.env): Tmux {
   const socket = env.TMUX_WORKSPACE_SOCKET ? ['-L', env.TMUX_WORKSPACE_SOCKET] : []
@@ -142,10 +144,12 @@ type Parsed = {
   agentCommand?: string[]
   /** run: send no git.change from watching the repository. */
   noGit: boolean
+  /** watch: from the file's start, not from now. */
+  since: 'now' | 'start'
 }
 
 export function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre' }
+  const out: Parsed = { command: '', rest: [], vars: {}, quiet: false, wait: false, noGit: false, at: 'centre', since: 'now' }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? ''
     const value = () => {
@@ -165,6 +169,11 @@ export function parseArgs(argv: readonly string[]): Parsed {
       out.agent = agent
     }
     else if (a === '--wait') out.wait = true
+    else if (a === '--since') {
+      const since = value()
+      if (since !== 'now' && since !== 'start') throw new WorkspaceError(`--since takes now or start, not "${since}"`)
+      out.since = since
+    }
     else if (a === '--main') out.main = value()
     else if (a === '--pane') out.pane = value()
     else if (a === '--client') out.client = value()
@@ -227,6 +236,39 @@ function adapterCommand(rest: readonly string[]): string {
   if (verb === 'install') return adapter.install()
   if (verb === 'remove') return adapter.remove()
   throw new WorkspaceError(`adapter takes install or remove, not "${verb ?? ''}"`)
+}
+
+/** The events file of the tmux server `t` talks to. */
+function serverEvents(t: Tmux): string {
+  const socket = t(['display-message', '-p', '#{socket_path}']).trim()
+  if (socket === '') throw new WorkspaceError('no tmux server to watch')
+  return eventsPath(stateDir(), socket)
+}
+
+/** Writes an event or a `set` down for `watch`; a failure to never stands in the way of what was done. */
+function record(t: Tmux, r: EventRecord): void {
+  try {
+    appendRecord(serverEvents(t), r)
+  } catch {
+    // No server to name the file by, or the state folder will not take it.
+  }
+}
+
+/**
+ * `watch`: the server's events as JSON lines on stdout, for `--main`'s pane
+ * only when given, from now or (`--since start`) from what the file holds.
+ * Lasts until stdout is closed or the process is ended.
+ */
+export function watch(argv: readonly string[], t: Tmux = runner()): void {
+  const args = parseArgs(argv)
+  const path = serverEvents(t)
+  const w = watchEvents(path, { since: args.since, ...(args.main === undefined ? {} : { main: args.main }) }, r => {
+    process.stdout.write(`${JSON.stringify(r)}\n`)
+  })
+  process.stdout.on('error', () => {
+    w.stop()
+    process.exit(0)
+  })
 }
 
 /** Binds again on a server the workspace is bound on, so a plugin's keys come and go; else nothing. */
@@ -374,13 +416,19 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       ].join('\n')
     case 'set':
       keepVars(ctx, args.vars)
+      record(t, { v: EVENTS_VERSION, kind: 'set', main: ctx.main, vars: args.vars, at: Date.now() })
       return ''
     case 'event': {
       const name = rest[0]
       if (name === undefined) throw new WorkspaceError('event needs a name')
       if (!isEventName(name)) throw new WorkspaceError(`"${name}" is not an event name: lowercase words joined by dots`)
-      return onEvent(ctx, name, args.vars).join(', ')
+      const shown = onEvent(ctx, name, args.vars).join(', ')
+      record(t, { v: EVENTS_VERSION, kind: 'event', name: canonicalEvent(name), main: ctx.main, vars: args.vars, at: Date.now() })
+      return shown
     }
+    case 'watch':
+      // Long-lived: main runs it (watch below), not this one-shot dispatch.
+      throw new WorkspaceError('watch is started from the command line: tmux-workspace watch [--main %N]')
     case 'save': {
       const file = layoutFile(rest[0] ?? 'default')
       mkdirSync(dirname(file), { recursive: true })

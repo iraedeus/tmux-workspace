@@ -158,7 +158,10 @@ test('reads the options and the values to hand over', () => {
     wait: false,
     noGit: false,
     at: 'centre',
+    since: 'now',
   })
+  assert.equal(parseArgs(['watch', '--since', 'start']).since, 'start')
+  assert.throws(() => parseArgs(['watch', '--since', 'yesterday']), /--since takes now or start/)
   assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)
   assert.throws(() => parseArgs(['show', '--bogus']), /unknown option --bogus/)
   assert.equal(parseArgs(['--quiet', 'toggle', 'a']).quiet, true)

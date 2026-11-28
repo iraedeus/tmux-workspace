@@ -155,30 +155,32 @@ test('loadConfig: the plugins, the default config, the person\'s over them; defa
   const where = { defaults, bundled: plugins }
 
   writeFileSync(mine, '[[block]]\nname = "git-map"\nplace = "left"')
-  const layered = loadConfig({ TMUX_WORKSPACE_CONFIG: mine }, where)
+  const layered = loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: mine }, where)
   assert.equal(layered.path, mine)
   assert.equal(layered.config.look.narrow, 90)
   assert.deepEqual(layered.config.blocks.map(b => [b.name, b.place, b.root]), [['git-map', 'left', join(plugins, 'git-map')]])
   assert.deepEqual(layered.config.layouts.map(l => l.name), ['git'])
 
   writeFileSync(mine, '[workspace]\ndefaults = false\n[[block]]\nname = "side"\ncmd = "sleep 1"')
-  const alone = loadConfig({ TMUX_WORKSPACE_CONFIG: mine }, where)
+  const alone = loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: mine }, where)
   assert.equal(alone.config.look.narrow, 110)
   assert.deepEqual(alone.config.blocks.map(b => b.name), ['side'])
   assert.deepEqual(alone.config.layouts, [])
 
-  const none = loadConfig({ TMUX_WORKSPACE_CONFIG: join(dir, 'nowhere.toml') }, where)
+  const none = loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: join(dir, 'nowhere.toml') }, where)
   assert.equal(none.path, defaults)
   assert.deepEqual(none.config.blocks.map(b => b.name), ['git-map'])
 
   writeFileSync(mine, '[workspace]\nnarrow = "wide"')
-  assert.throws(() => loadConfig({ TMUX_WORKSPACE_CONFIG: mine }, where), (err: unknown) => err instanceof ConfigError && err.message.startsWith(`${mine}: [workspace].narrow`))
+  assert.throws(() => loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: mine }, where), (err: unknown) => err instanceof ConfigError && err.message.startsWith(`${mine}: [workspace].narrow`))
 })
 
 test('init writes a short config of examples that changes nothing; check says what was left out', () => {
   const to = join(dir, 'init', 'config.toml')
   const before = process.env.TMUX_WORKSPACE_CONFIG
+  const state = process.env.XDG_STATE_HOME
   process.env.TMUX_WORKSPACE_CONFIG = to
+  process.env.XDG_STATE_HOME = join(dir, 'no-state')
   try {
     assert.match(run(['init']), /wrote .*init\/config\.toml/)
     const written = readFileSync(to, 'utf8')
@@ -186,7 +188,7 @@ test('init writes a short config of examples that changes nothing; check says wh
     assert.match(written, /enabled = false/)
     assert.deepEqual(
       loadConfig().config.blocks.map(b => b.name),
-      loadConfig({ TMUX_WORKSPACE_CONFIG: join(dir, 'nowhere.toml') }).config.blocks.map(b => b.name),
+      loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: join(dir, 'nowhere.toml') }).config.blocks.map(b => b.name),
     )
     assert.match(run(['init']), /is there already: nothing written/)
     writeFileSync(to, '[[layout]]\nname = "gone"\nblocks = ["ghost"]')
@@ -194,5 +196,7 @@ test('init writes a short config of examples that changes nothing; check says wh
   } finally {
     if (before === undefined) delete process.env.TMUX_WORKSPACE_CONFIG
     else process.env.TMUX_WORKSPACE_CONFIG = before
+    if (state === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = state
   }
 })

@@ -4,7 +4,7 @@
 // quiet one still exits 0.
 
 import { runAgent } from './agentRun.ts'
-import { parseArgs, run, runner } from './cli.ts'
+import { parseArgs, run, runner, watch } from './cli.ts'
 import { ConfigError } from './config.ts'
 import { WorkspaceError } from './workspace.ts'
 
@@ -39,6 +39,11 @@ function main(): void {
     if (parseArgs(argv).command === 'run') {
       // The agent's run lasts as long as the agent; its exit code is this one's.
       runAgent(argv).then(code => process.exit(code), (err: unknown) => fail(err, false))
+      return
+    }
+    if (parseArgs(argv).command === 'watch') {
+      // Lasts until whoever reads it goes away.
+      watch(argv)
       return
     }
     const out = run(argv)

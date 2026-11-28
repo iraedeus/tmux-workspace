@@ -371,6 +371,11 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 export const DEFAULT_CONFIG = join(ROOT, 'config.default.toml')
 
+/** tmux-workspace's state folder: layouts, the registry, the events files. */
+export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tmux-workspace')
+}
+
 /** Where the person's config lives: $TMUX_WORKSPACE_CONFIG, else the XDG place. */
 export function userConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   if (env.TMUX_WORKSPACE_CONFIG) return env.TMUX_WORKSPACE_CONFIG

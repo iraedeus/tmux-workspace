@@ -108,3 +108,40 @@ what was left out.
 
 What your config gets wrong stays an error, naming the key, so a typo is not a
 block that quietly does nothing.
+
+## Following events: watch
+
+A block that is up learns of events and of values handed over with `set` by
+following them, rather than asking tmux again and again:
+
+```sh
+tmux-workspace watch --main "$AGENT_PANE"        # what comes from now on
+tmux-workspace watch --main "$AGENT_PANE" --since start   # what is written already, then what comes
+```
+
+Each line is one JSON record:
+
+```json
+{"v":1,"kind":"event","name":"git.change","main":"%3","vars":{},"at":1764288000000}
+{"v":1,"kind":"set","main":"%3","vars":{"plan":"/path/plan.json"},"at":1764288000100}
+```
+
+| Field | Means |
+|---|---|
+| `v` | the record's version, 1 |
+| `kind` | `event` for `tmux-workspace event`, `set` for `tmux-workspace set` |
+| `name` | an event's name, the known ones by their full names (`task.start`) |
+| `main` | the agent's pane it was for |
+| `vars` | the `--set` values it carried |
+| `at` | milliseconds since the epoch |
+
+Without `--main`, every pane's. `watch` lasts until whoever reads its output
+goes away. A block in TypeScript can follow the file itself, as the plan
+block does: `watchEvents` in `src/events.ts`.
+
+The records are kept per tmux server, in
+`~/.local/state/tmux-workspace/events/<socket>.jsonl`. Past 256 KB the file is
+renamed to `.1` and starts over; a watcher reads the old part to its end
+before it goes on, so it gets every record once. Only one old part is kept: a
+watcher that falls a whole file behind (it was stopped, say) misses what was in
+between.

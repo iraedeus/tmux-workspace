@@ -3,9 +3,9 @@
 // version in Claude Code's cache, say) takes the old one's place.
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
+import { stateDir } from './config.ts'
 import { withLock } from './lock.ts'
 import { readPlugin } from './plugins.ts'
 import type { Plugin } from './plugins.ts'
@@ -16,7 +16,7 @@ export type RegistryEntry = { name: string; root: string }
 
 /** Where the registry is: the state folder's plugins.json. */
 export function registryPath(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tmux-workspace', 'plugins.json')
+  return join(stateDir(env), 'plugins.json')
 }
 
 /** The registry's entries, oldest first; none when it is not there or does not read. */
