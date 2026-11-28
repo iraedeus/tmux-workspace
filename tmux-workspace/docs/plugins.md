@@ -34,8 +34,12 @@ config's.
 the blocks came. git-map is 10 and agents-map 40, with room between them;
 without `order` a block comes after them (100).
 
-A tmux-workspace that speaks another `api` than the manifest's leaves the
-plugin out rather than guess at it.
+A tmux-workspace speaks the plugin APIs from its oldest to its newest; this
+one speaks 1. A manifest without `api` is taken for the newest. One whose
+`api` is newer than that, or older, is left out rather than guessed at, and
+`check`, `plugin list` and `doctor` say why: `needs plugin API 2; this
+tmux-workspace speaks 1: update tmux-workspace`, or `is written for plugin API
+0, which this tmux-workspace no longer speaks`: update the plugin.
 
 ## Where plugins come from
 

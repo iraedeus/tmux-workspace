@@ -61,7 +61,7 @@ test('a folder without a good manifest is refused, and the registry stays as it 
   const bad = join(dir, 'bad')
   mkdirSync(bad)
   writeFileSync(join(bad, 'workspace.toml'), '[plugin]\nname = "bad"\napi = 7')
-  assert.throws(() => run(['plugin', 'add', bad], noServer), /needs api 7/)
+  assert.throws(() => run(['plugin', 'add', bad], noServer), /needs plugin API 7/)
   assert.throws(() => run(['plugin', 'add', join(dir, 'nowhere')], noServer), /no workspace\.toml/)
   assert.deepEqual(readRegistry(registryPath()).map(e => e.name), ['lint'])
 })
