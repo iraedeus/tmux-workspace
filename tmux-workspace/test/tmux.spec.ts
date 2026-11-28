@@ -436,6 +436,27 @@ test('detachAfter: for an agent that tells no end, the pane detaches once its pr
   t(['kill-window', '-t', pane])
 })
 
+test('through its wrapper, the Antigravity hook answers agy first, then attaches, and detaches once agy ends', async () => {
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
+  const call = join(dir, 'agy-start.json')
+  writeFileSync(call, JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'agy-wrapped', cwd: dir }))
+  const hook = join(ROOT, 'adapters', 'antigravity', 'hook')
+  const answer = join(dir, 'agy-answer')
+  const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
+  // A stand-in for agy: a process named agy that runs the hook as agy would, and ends 2 s later
+  // (`; :` keeps bash from becoming the sleep, as it does with a last command).
+  const agy = spawn('bash', ['-c', `exec -a agy bash -c "'${hook}' SessionStart < '${call}' > '${answer}'; sleep 2; :"`], { env, stdio: 'ignore' })
+  const opt = (name: string) => t(['show-options', '-p', '-qv', '-t', pane, name]).trim()
+  await until('the pane attached', () => opt('@ws-main') === '1')
+  assert.equal(readFileSync(answer, 'utf8'), '{}\n')
+  assert.equal(opt('@ws-var-agent'), 'antigravity')
+  // The hook ran apart, with no ancestors of its own: it found agy among the ones handed over.
+  await until('a waiter for agy', () => opt('@ws-detach-after') !== '')
+  await new Promise(r => agy.on('exit', r))
+  await until('detached once agy ended', () => opt('@ws-main') === '', 8000)
+  t(['kill-window', '-t', pane])
+})
+
 test('the Antigravity hook: attach on the start, git from run_command, the end of a turn', () => {
   const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
   const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
@@ -447,7 +468,7 @@ test('the Antigravity hook: attach on the start, git from run_command, the end o
   call('Stop', { terminationReason: 'model_stop', fullyIdle: true })
   const lines = readFileSync(join(dir, 'tmux-workspace', 'antigravity', 'hook.log'), 'utf8').trim().split('\n')
   // No agy here to wait for: the log says so.
-  assert.match(lines[0] ?? '', new RegExp(`SessionStart pane ${pane} by env -> attach \\d+ms \\(no agy process to wait for\\)$`))
+  assert.ok(lines.some(l => new RegExp(`SessionStart pane ${pane} by env -> attach \\d+ms \\(no agy process to wait for\\)$`).test(l)), lines.join('\n'))
   assert.match(lines.at(-1) ?? '', / Stop pane %\d+ by env -> event turn\.end /)
   assert.equal(agyReply('Stop'), '{"decision":"stop"}')
   assert.equal(agyReply('PostToolUse'), '{}')

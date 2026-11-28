@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readl
 import { join } from 'node:path'
 
 import { stateDir } from '../../src/kit.ts'
-import { lineage, pickTui, placeOf, tmuxOfAncestors } from './panes.ts'
+import { lineage, pickTui, placeOf } from './panes.ts'
 import type { Proc, TmuxPlace } from './panes.ts'
 
 /** A process from /proc, or null when it is gone or not this user's. */
@@ -108,7 +108,7 @@ export function findPane(q: PaneQuery): { place: TmuxPlace | null; by: string } 
     }
   }
   const procs = allProcs()
-  let place = tmuxOfAncestors(process.ppid, procs)
+  let place = ancestorsOf(q.env, procs).map(placeOf).find(p => p !== null) ?? null
   let by = 'ancestors'
   if (place === null) {
     place = placeOf(pickTui(inFolder(procs, q.cwd), q.cwd, q.isStart, q.isTui) ?? undefined)
@@ -121,10 +121,21 @@ export function findPane(q: PaneQuery): { place: TmuxPlace | null; by: string } 
   return { place, by }
 }
 
+/**
+ * The hook's ancestors, nearest first: the ones its wrapper handed over
+ * (TMUX_WORKSPACE_HOOK_ANCESTORS, for a hook that runs in a session of its
+ * own once the agent has its answer), else its own.
+ */
+function ancestorsOf(env: NodeJS.ProcessEnv, procs: ReadonlyMap<number, Proc>): Proc[] {
+  const handed = env.TMUX_WORKSPACE_HOOK_ANCESTORS
+  if (handed === undefined) return lineage(process.ppid, procs)
+  return handed.split(' ').flatMap(pid => procs.get(Number(pid)) ?? [])
+}
+
 /** The agent's process: the nearest ancestor of the hook that is its TUI, else its TUI in the folder. */
-export function agentPid(cwd: string, isTui: (p: Proc) => boolean): number | null {
+export function agentPid(cwd: string, isTui: (p: Proc) => boolean, env: NodeJS.ProcessEnv = process.env): number | null {
   const procs = allProcs()
-  const own = lineage(process.ppid, procs).find(isTui)
+  const own = ancestorsOf(env, procs).find(isTui)
   return own?.pid ?? pickTui(inFolder(procs, cwd), cwd, true, isTui)?.pid ?? null
 }
 

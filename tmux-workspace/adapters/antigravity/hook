@@ -1,4 +1,21 @@
 #!/bin/sh
-# The Antigravity adapter's hook: agy runs it with the event as its argument. See ../../docs/adapters.md.
+# The Antigravity adapter's hook: agy runs it with the event as its argument,
+# and waits for each hook. So it answers at once and leaves the work to
+# hook.ts in a session of its own (agy ends the hook's process group once it
+# answers), which reads the call on stdin. See ../../docs/adapters.md.
 here=$(dirname "$(readlink -f "$0")")
-exec node --experimental-strip-types --no-warnings "$here/hook.ts" "$@"
+command -v setsid >/dev/null 2>&1 || exec node --experimental-strip-types --no-warnings "$here/hook.ts" "$@"
+
+# What agy reads back: Stop needs a decision, anything but "continue" lets the turn end.
+if [ "$1" = Stop ]; then echo '{"decision":"stop"}'; else echo '{}'; fi
+
+# The processes above this hook, nearest first: hook.ts, in a session of its
+# own, has none left to find agy's process by (it waits for it to end).
+ancestors=''
+p=$$
+while [ "$p" -gt 1 ] 2>/dev/null && [ -r "/proc/$p/stat" ]; do
+  ancestors="$ancestors $p"
+  # stat: pid (comm) state ppid …
+  p=$(sed 's/.*) [A-Za-z] //' "/proc/$p/stat" | cut -d' ' -f1)
+done
+TMUX_WORKSPACE_HOOK_ANCESTORS=$ancestors setsid -f node --experimental-strip-types --no-warnings "$here/hook.ts" --answered "$@" >/dev/null 2>&1

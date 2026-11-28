@@ -2,9 +2,11 @@
 // event as its argument: it reads the call on stdin and does it in the
 // workspace. It never fails agy: its stdout is the JSON agy expects back
 // (nothing asked for, a Stop let through), what went wrong goes to stderr,
-// and it exits 0. Each call leaves a line in hook.log.
+// and it exits 0. Each call leaves a line in hook.log. The wrapper (hook)
+// answers agy itself and runs this apart, with --answered: then it prints
+// nothing.
 //
-//   hook.ts <SessionStart|PostToolUse|Stop>   < call.json
+//   hook.ts [--answered] <SessionStart|PostToolUse|Stop>   < call.json
 
 import { run } from '../../src/cli.ts'
 import { runner } from '../../src/tmux.ts'
@@ -42,7 +44,7 @@ export function handle(event: string, call: AgyCall, env: NodeJS.ProcessEnv = pr
     }
     run(['attach', '--main', place.pane, '--agent', 'antigravity'], t)
     // No end of session from agy: detach once agy itself ends.
-    const pid = agentPid(cwd, isAgyTui)
+    const pid = agentPid(cwd, isAgyTui, env)
     if (pid === null) note = ' (no agy process to wait for)'
     else detachAfter(pid, place.pane, tmux === undefined ? own : env)
   } catch (err) {
@@ -56,13 +58,15 @@ export function handle(event: string, call: AgyCall, env: NodeJS.ProcessEnv = pr
 }
 
 if (import.meta.main) {
-  const event = process.argv[2] ?? ''
+  // --answered: the wrapper has answered agy already (hook, sh), and this runs apart.
+  const isAnswered = process.argv[2] === '--answered'
+  const event = process.argv[isAnswered ? 3 : 2] ?? ''
   readStdin(input => {
     try {
       handle(event, JSON.parse(input.replace(/^﻿/, '')) as AgyCall)
     } catch (err) {
       process.stderr.write(`tmux-workspace (antigravity hook): ${err instanceof Error ? err.message.split('\n')[0] : String(err)}\n`)
     }
-    process.stdout.write(`${reply(event)}\n`)
+    if (!isAnswered) process.stdout.write(`${reply(event)}\n`)
   })
 }

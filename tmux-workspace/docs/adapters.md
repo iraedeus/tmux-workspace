@@ -142,7 +142,9 @@ tmux-workspace adapter remove antigravity
 `install` adds one entry, `tmux-workspace`, to Antigravity's global
 `~/.gemini/config/hooks.json`, beside the other entries; `remove` takes it
 out. agy waits for each hook (10 s at most), and reads its stdout: the hook
-answers `{}`, and lets a Stop through.
+answers at once, `{}`, and lets a Stop through; the work goes on apart, in a
+process session of its own, so agy waits no longer than without the
+workspace.
 
 | agy hook | The workspace |
 |---|---|
