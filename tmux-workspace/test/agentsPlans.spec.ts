@@ -187,7 +187,7 @@ test('a stage plan of the format: the table of subtasks, the layers, the status 
     { id: 'S03', title: 'Проверка сообщения по значениям', line: 11, status: { status: 'spec' }, deps: ['S01'] },
     { id: 'S04', title: 'Подключение в сценарий выпуска', line: 12, status: { status: 'waiting' }, deps: ['S02', 'S03'] },
   ])
-  assert.deepEqual(plan.layers, [{ n: 1, ids: ['S01'] }, { n: 2, ids: ['S02', 'S03'] }, { n: 3, ids: ['S04'] }])
+  assert.deepEqual(plan.layers, [{ n: 1, ids: ['S01'] }, { n: 2, ids: ['S02', 'S03'], title: 'разные файлы, в отличие от S04' }, { n: 3, ids: ['S04'] }])
 })
 
 const oldTablePlan = `# Этап 06 \`06-wrappers\`
@@ -226,7 +226,11 @@ test('a stage plan from before the format: no status column, layers told in pros
     ['S03', 'RefiningInitializer', 'waiting', ['S01', 'S02']],
     ['S04', 'Сверка этапа с #65', 'waiting', ['S01', 'S02', 'S03']],
   ])
-  assert.deepEqual(plan.layers, [{ n: 1, ids: ['S01', 'S02'] }, { n: 2, ids: ['S03'] }, { n: 3, ids: ['S04'] }])
+  assert.deepEqual(plan.layers, [
+    { n: 1, ids: ['S01', 'S02'], title: 'MultiStartInitializer' },
+    { n: 2, ids: ['S03'], title: 'RefiningInitializer' },
+    { n: 3, ids: ['S04'], title: 'мутации' },
+  ])
 })
 
 const sectionsPlan = `# Папки чатов. Этап 2

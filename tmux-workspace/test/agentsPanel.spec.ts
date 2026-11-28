@@ -7,6 +7,7 @@ import type { Status, Subtask } from '../src/agents/plans.ts'
 import type { Stage, Work } from '../src/agents/works.ts'
 
 const plain = (c: Canvas) => c.lines(false).map(l => l.trimEnd())
+const pad = (left: string, right: string, width = 44) => `${left}${' '.repeat(width - Array.from(left).length - Array.from(right).length)}${right}`
 
 function stage(id: string, name: string, deps: string[], status: Status, commit?: string, subtasks: Subtask[] = [], layers: Stage['layers'] = []): Stage {
   return { id, name: `${id}-${name}`, title: name, status: commit === undefined ? { status } : { status, commit }, deps, subtasks, layers, plan: `/r/.agents/initializers/${id}-${name}/plan.md` }
@@ -71,13 +72,13 @@ test('the docked panel: the work, its stages, the subtasks of the current stage,
     '○ 08 docs',
     '─'.repeat(44),
     `ЭТАП 06 · WRAPPERS${' '.repeat(11)}4 из 10 приняты`,
-    `┄ слой 1 ${'┄'.repeat(35)}`,
-    '✓ P0  подготовка',
-    '✓ S01 ScriptedInitializer            2b2a9b0',
-    '✓ S02 MultiStartInitializer          1d722f2',
-    '✓ S03 экспорт MultiStart             1f625b3',
-    '● S04 интеграционные тесты',
-    `┄ слой 2 ${'┄'.repeat(35)}`,
+    pad('СЛОЙ 1', '● 4/5'),
+    '│ ✓ P0  подготовка',
+    pad('│ ✓ S01 ScriptedInitializer', '2b2a9b0'),
+    pad('│ ✓ S02 MultiStartInitializer', '1d722f2'),
+    pad('│ ✓ S03 экспорт MultiStart', '1f625b3'),
+    '│ ● S04 интеграционные тесты',
+    '',
   ])
   assert.deepEqual(lines.slice(-3), ['─'.repeat(44), 'S04 интеграционные тесты · в работе', DOCKED_KEYS])
   assert.match(docked(view, 44, 40).lines(true)[23] ?? '', /;1;4m●/)
@@ -88,7 +89,7 @@ test('a short panel drops the │ rows, then scrolls both graphs to keep the cur
 
   assert.equal(lines.length, 20)
   assert.ok(lines.includes('● 06 wrappers'), lines.join('\n'))
-  assert.ok(lines.includes('● S04 интеграционные тесты'), lines.join('\n'))
+  assert.ok(lines.includes('│ ● S04 интеграционные тесты'), lines.join('\n'))
   assert.ok(!lines.includes('│'))
 })
 

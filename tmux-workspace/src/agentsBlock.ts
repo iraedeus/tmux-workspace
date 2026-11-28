@@ -6,14 +6,17 @@
 //
 // Docked, ↑↓ (k j) walk the graph the cursor is in, → (l, Tab) goes into the
 // subtasks of the stage and ← (h) back to the stages; floating (`--float`, both
-// graphs across), ←→ (h l) walk the subtasks and ↑↓ the stages. enter opens
-// the plan at the node in $EDITOR in a tmux popup, s the spec of the
+// graphs across), ←→ (h l) walk the subtasks and ↑↓ the stages. enter shows
+// the plan of the node rendered (Typora, or $AGENTS_MAP_VIEWER), e edits it at
+// the node's line in $EDITOR in a tmux popup, s shows the spec of the
 // subtask's layer, f floats or docks the block, w lists the works to pin one,
 // q quits.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { chooseWork } from './agents/current.ts'
 import { docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './agents/panel.ts'
@@ -163,28 +166,75 @@ function tick(force = false): void {
   draw()
 }
 
-/** Opens `file` at `line` in the person's editor, in a tmux popup over the block. */
-function edit(file: string, line: number): void {
-  const editor = process.env.VISUAL || process.env.EDITOR || 'vi'
-  const command = `${editor} +${line} ${shellQuote(file)}`
-  const child = spawn('tmux', ['display-popup', '-E', '-w', '90%', '-h', '90%', ...(self === '' ? [] : ['-t', self]), '-d', dirname(file), '-T', ' plan ', command], {
-    stdio: 'ignore',
-    detached: true,
-  })
+/** Starts a program apart from the block: a GUI or tmux, which the block does not wait for. */
+function launch(argv: string[]): void {
+  const [cmd, ...args] = argv
+  if (cmd === undefined) return
+  const child = spawn(cmd, args, { stdio: 'ignore', detached: true })
   child.on('error', () => undefined)
   child.unref()
 }
 
-/** The plan of what the cursor is on, at its line: a subtask in its stage's plan, a stage in the general plan. */
-function openPlan(): void {
-  if (work === undefined) return
+/** Opens `file` at `line` in the person's editor, in a tmux popup over the block, in the terminal's own colours. */
+function edit(file: string, line: number): void {
+  const editor = process.env.VISUAL || process.env.EDITOR || 'vi'
+  const command = `${editor} +${line} ${shellQuote(file)}`
+  launch(['tmux', 'display-popup', '-E', '-w', '90%', '-h', '90%', '-s', 'bg=default,fg=default', ...(self === '' ? [] : ['-t', self]), '-d', dirname(file), '-T', ' plan ', command])
+}
+
+/** The Exec line of a desktop entry, its field codes left out. */
+function desktopExec(path: string): string | undefined {
+  try {
+    const exec = /^Exec=(.*)$/m.exec(readFileSync(path, 'utf8'))?.[1]
+    return exec?.replace(/\s*%[a-zA-Z]/g, '').trim() || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The command that shows markdown rendered, the file to go after it:
+ * $AGENTS_MAP_VIEWER, else Typora on the PATH or from its desktop entry.
+ */
+function viewer(): string[] | undefined {
+  const own = process.env.AGENTS_MAP_VIEWER
+  if (own !== undefined && own !== '') return ['sh', '-c', `${own} "$1"`, 'sh']
+  const onPath = quiet('sh', ['-c', 'command -v typora'])
+  if (onPath !== '') return [onPath]
+  const data = [process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), ...(process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':'), '/var/lib/flatpak/exports/share']
+  for (const dir of data) {
+    for (const name of ['typora.desktop', 'io.typora.Typora.desktop']) {
+      const exec = desktopExec(join(dir, 'applications', name))
+      if (exec !== undefined) return ['sh', '-c', `${exec} "$1"`, 'sh']
+    }
+  }
+  return undefined
+}
+
+/** Shows `file` rendered; without a viewer, opens it in the editor at `line`. */
+function view(file: string, line: number): void {
+  const argv = viewer()
+  if (argv === undefined) return edit(file, line)
+  launch([...argv, file])
+  message = `Открыто: ${file.split('/').slice(-2).join('/')}`
+}
+
+/** The plan of what the cursor is on and its line: a subtask in its stage's plan, a stage in the general plan. */
+function planOfCursor(): { file: string; line: number } | undefined {
+  if (work === undefined) return undefined
   const stage = shownStage(work, cursor)
-  if (stage === undefined) return
+  if (stage === undefined) return undefined
   const task = stage.subtasks.find(t => t.id === cursor?.task)
-  if (task !== undefined && stage.plan !== undefined) return edit(stage.plan, task.line)
-  if (work.generalPlan !== undefined && stage.line !== undefined) return edit(work.generalPlan, stage.line)
-  if (stage.plan !== undefined) return edit(stage.plan, 1)
+  if (task !== undefined && stage.plan !== undefined) return { file: stage.plan, line: task.line }
+  if (work.generalPlan !== undefined && stage.line !== undefined) return { file: work.generalPlan, line: stage.line }
+  if (stage.plan !== undefined) return { file: stage.plan, line: 1 }
   message = 'У этапа нет плана.'
+  return undefined
+}
+
+function openPlan(how: (file: string, line: number) => void): void {
+  const at = planOfCursor()
+  if (at !== undefined) how(at.file, at.line)
 }
 
 /** The spec of the subtask's layer, at the subtask's heading. */
@@ -208,19 +258,42 @@ function openSpec(): void {
   const lines = text.split('\n')
   const word = new RegExp(`(^|[^\\w])${id}([^\\w]|$)`)
   const at = lines.findIndex(l => /^#/.test(l) && word.test(l))
-  edit(file, (at < 0 ? Math.max(0, lines.findIndex(l => word.test(l))) : at) + 1)
+  view(file, (at < 0 ? Math.max(0, lines.findIndex(l => word.test(l))) : at) + 1)
 }
 
-/** Floats the block, or docks it: the workspace restarts it in its other view. */
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'blocks', 'agents')
+
+/** This block's command line, docked or floating. */
+function selfCommand(float: boolean): string {
+  return [SCRIPT, '--cwd', cwd, ...(pane === '' ? [] : ['--pane', pane]), ...(float ? ['--float'] : [])].map(shellQuote).join(' ')
+}
+
+/** The floating window's box: 72 by 12 in the middle of the window, or less in a small one. */
+function floatBox(): string[] {
+  const [w = 80, h = 24] = quiet('tmux', ['display-message', '-p', '-t', self, '#{window_width} #{window_height}']).split(' ').map(Number)
+  const bw = Math.min(72, w)
+  const bh = Math.min(12, h)
+  return ['-x', String(bw), '-y', String(bh), '-X', String(Math.max(0, Math.floor((w - bw) / 2))), '-Y', String(Math.max(0, Math.floor((h - bh) / 2)))]
+}
+
+/**
+ * Floats the block, or docks it. A block of tmux-workspace is restarted by
+ * the workspace in its other view; one started by hand starts its other view
+ * itself, a floating pane in the middle (its borders drag to resize) or a
+ * split beside the agent, and closes.
+ */
 function toggleFloat(): void {
-  const cli = quiet('tmux', ['show-options', '-g', '-v', '-q', '@ws-cli'])
-  if (cli === '' || self === '') {
-    message = 'Окно открывается из tmux-workspace.'
+  if (self === '') {
+    message = 'Окно открывается только внутри tmux.'
     return
   }
-  const child = spawn(cli, ['--quiet', 'toggle-float', '--pane', self], { stdio: 'ignore', detached: true })
-  child.on('error', () => undefined)
-  child.unref()
+  const cli = quiet('tmux', ['show-options', '-g', '-v', '-q', '@ws-cli'])
+  const isBlock = quiet('tmux', ['show-options', '-p', '-qv', '-t', self, '@ws-block']) !== ''
+  if (cli !== '' && isBlock) return launch([cli, '--quiet', 'toggle-float', '--pane', self])
+  const other = isFloat
+    ? ['split-window', '-h', '-l', '46', '-t', pane === '' ? self : pane, selfCommand(false)]
+    : ['new-pane', ...floatBox(), '-t', self, selfCommand(true)]
+  launch(['tmux', ...other, ';', 'kill-pane', '-t', self])
 }
 
 /** Pins the work picked from the list on the agent's pane, or unpins it. */
@@ -266,7 +339,8 @@ function onKey(key: string): void {
   else if (work !== undefined && (RIGHT.includes(key) || key === '\t')) cursor = enterTasks(work, cursor)
   else if (work !== undefined && LEFT.includes(key)) cursor = leaveTasks(work, cursor)
   if (key === 'w') picking = Math.max(0, works.findIndex(w => w.dir === work?.dir))
-  else if (key === '\r') openPlan()
+  else if (key === '\r') openPlan(view)
+  else if (key === 'e') openPlan(edit)
   else if (key === 's') openSpec()
   else if (key === 'f') toggleFloat()
   else if (key === 'r') return tick(true)

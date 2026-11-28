@@ -151,13 +151,15 @@ export function parseGeneralPlan(text: string): GeneralPlan {
 
 export type Subtask = { id: string; title: string; line: number; status: StatusField; deps: string[] }
 
-export type Layer = { n: number; ids: string[] }
+/** A layer of a stage plan: its number, its subtasks, and what its line calls it. */
+export type Layer = { n: number; ids: string[]; title?: string }
 
 export type StagePlan = { title?: string; status?: StatusField; subtasks: Subtask[]; layers: Layer[] }
 
 const ID = /^[A-Z]\d{1,3}$/
 const SUBTASK_HEADING = /^(#{2,4})\s+([A-Z]\d{1,3})[.,:]?\s+(.*)$/
-const LAYER_OF_FORMAT = /^\*\*Слой\s+(\d+)\s*:\*\*\s*(.*?)(?:\s+—\s+.*)?$/
+const LAYER_OF_FORMAT = /^\*\*Слой\s+(\d+)\s*:\*\*\s*(.*?)(?:\s+—\s+(.*))?$/
+const LAYER_TITLE_IN_PROSE = /\*\*Слой\s+\d+\s*[—–-]\s*(.+?)\.?\*\*/
 const LAYER_IN_PROSE = /\*\*Слой\s+(\d+)/
 
 /** The cells of a table row; a `|` inside backquotes stays in its cell. */
@@ -228,8 +230,9 @@ function fromSections(lines: readonly string[]): Raw[] {
 
 /**
  * Layers from their lines: `**Слой N:** S01, S02 — пояснение` in the format,
- * or a line that starts with `**Слой N` and names its subtasks in prose. A
- * subtask belongs to the first layer that names it.
+ * or a line that starts with `**Слой N — название.**` and names its subtasks
+ * in prose. The explanation, or the name, is the layer's title. A subtask
+ * belongs to the first layer that names it.
  */
 function layersOf(lines: readonly string[], known: ReadonlySet<string>): Layer[] {
   const layers: Layer[] = []
@@ -247,8 +250,9 @@ function layersOf(lines: readonly string[], known: ReadonlySet<string>): Layer[]
     }
     const ids = named.filter(id => known.has(id) && !placed.has(id))
     ids.forEach(id => placed.add(id))
+    const title = plain(ofFormat === null ? (LAYER_TITLE_IN_PROSE.exec(t)?.[1] ?? '') : (ofFormat[3] ?? ''))
     const layer = layers.find(x => x.n === n)
-    if (layer === undefined) layers.push({ n, ids: [...new Set(ids)] })
+    if (layer === undefined) layers.push({ n, ids: [...new Set(ids)], ...(title === '' ? {} : { title }) })
     else layer.ids.push(...ids)
   }
   return layers.filter(x => x.ids.length > 0)

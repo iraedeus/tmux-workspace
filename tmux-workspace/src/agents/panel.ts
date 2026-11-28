@@ -42,6 +42,11 @@ export function taskGraph(stage: Stage): Graph {
   )
 }
 
+/** What the stage's plan calls each layer. */
+function layerTitleOf(stage: Stage): (n: number) => string | undefined {
+  return n => stage.layers.find(l => l.n === n)?.title
+}
+
 /** Nodes in the order they are drawn: by level, then side by side. */
 function drawn(g: Graph): Node[] {
   return g.levels.flat()
@@ -136,7 +141,7 @@ function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | und
   c.blit(part, 0, at)
 }
 
-export const DOCKED_KEYS = '↑↓ ←→  enter план  s спека  f окно  w работа'
+export const DOCKED_KEYS = '⏎ план  e правка  s спека  f окно  w работа'
 
 function header(c: Canvas, view: View): void {
   row(c, 0, `.agents › ${view.work?.name ?? ''}`, 'accent', view.pinned ? 'закреплена' : '')
@@ -170,7 +175,7 @@ export function docked(view: View, width: number, height: number): Canvas {
   const fixed = small ? 6 : 8
   const room = Math.max(0, height - fixed)
   let sd = small ? undefined : drawVertical(sg, width, { meta })
-  const td = drawList(tg, width, { meta })
+  const td = drawList(tg, width, { meta, layerTitle: layerTitleOf(stage) })
   if ((sd?.canvas.height ?? 0) + td.canvas.height > room && !small) sd = drawVertical(sg, width, { meta, compact: true })
   const sh = sd?.canvas.height ?? 0
   const fits = sh + td.canvas.height <= room
@@ -237,7 +242,7 @@ function across(c: Canvas, d: Drawing, y: number, n: number, focus: string | und
   c.blit(part, -left, y)
 }
 
-export const FLOAT_KEYS = '←→ подзадача  ↑↓ этап  enter план  s спека  f панель  w работа'
+export const FLOAT_KEYS = '←→ подзадача  ↑↓ этап  ⏎ план  e правка  s спека  f панель  w работа'
 
 /**
  * The floating window, `width` by `height`: the stages across, the subtasks
@@ -265,7 +270,7 @@ export function floating(view: View, width: number, height: number): Canvas {
   }
   row(c, y++, small ? 'ПЛАН' : `ЭТАП ${stage.id} · ${stageName(stage).toUpperCase()}`, 'label', tg.nodes.length === 0 ? '' : counted(tg))
   if (tg.nodes.length === 0) row(c, y, stage.plan === undefined ? 'Плана этапа ещё нет.' : 'В плане этапа нет подзадач.', 'dim')
-  else across(c, drawHorizontal(tg), y, Math.max(0, height - 2 - y), cursor?.task, [cursor?.task])
+  else across(c, drawHorizontal(tg, { layerTitle: layerTitleOf(stage) }), y, Math.max(0, height - 2 - y), cursor?.task, [cursor?.task])
 
   const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
   row(c, height - 2, view.message ?? about, view.message === undefined ? 'plain' : 'warn')

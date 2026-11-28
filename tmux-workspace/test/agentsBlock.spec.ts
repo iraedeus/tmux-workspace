@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url'
 const BLOCK = join(dirname(fileURLToPath(import.meta.url)), '..', 'blocks', 'agents')
 const SOCKET = `agents-map-test-${process.pid}`
 const repo = mkdtempSync(join(tmpdir(), 'agents-map-block-'))
+// Stands for Typora: notes the file it was asked to show.
+const shown = join(repo, 'shown.txt')
+const viewerScript = join(repo, 'viewer.sh')
 const t = (...args: string[]) => execFileSync('tmux', ['-L', SOCKET, ...args], { encoding: 'utf8' })
 
 function write(path: string, text: string): void {
@@ -43,6 +46,8 @@ const screen = () => t('capture-pane', '-p', '-t', block)
 
 before(() => {
   delete process.env.TMUX
+  writeFileSync(viewerScript, `#!/bin/sh\nprintf %s "$1" > ${shown}\n`, { mode: 0o755 })
+  process.env.AGENTS_MAP_VIEWER = viewerScript
   execFileSync('git', ['init', '-q', '-b', 'iraedeus/map-panel', repo])
   write('.agents/map/general-plan.md', '### Этап 01. `01-core` — ядро\n\n**Статус:** в работе\n**Зависит:** —\n\n### Этап 02. `02-view` — вид\n\n**Статус:** ожидает\n**Зависит:** 01\n')
   write('.agents/map/01-core/plan.md', plan('в работе'))
@@ -88,6 +93,17 @@ test('← goes to the stages, ↓ to the next one, → into its subtasks', async
   await until('back where it was', () => screen().includes('S03 Вид · ждёт S02'))
 })
 
+test('enter shows the plan of the subtask rendered, in the viewer', async () => {
+  t('send-keys', '-t', block, 'Enter')
+  await until('shown', () => {
+    try {
+      return readFileSync(shown, 'utf8') === join(repo, '.agents/map/01-core/plan.md')
+    } catch {
+      return false
+    }
+  })
+})
+
 test('a plan that changes is drawn again', async () => {
   write('.agents/map/01-core/plan.md', plan('принято'))
   await until('redrawn', () => screen().includes('✓ S02 Разбор'))
@@ -113,6 +129,18 @@ test('the work the agent handed over (@ws-var-work) is shown; a pinned one still
   t('set-option', '-p', '-u', '-t', main, '@agents-map-work')
   t('set-option', '-p', '-u', '-t', main, '@ws-var-work')
   await until('back to the branch', () => screen().includes('.agents › map') && !screen().includes('закреплена'))
+})
+
+test('f, without tmux-workspace, floats the block in the middle and docks it back', async () => {
+  const floating = () => t('list-panes', '-t', main, '-F', '#{pane_id} #{pane_floating_flag}').split('\n').find(l => l.endsWith(' 1'))?.split(' ')[0]
+  t('send-keys', '-t', block, 'f')
+  await until('floating', () => floating() !== undefined)
+  block = floating() ?? ''
+  await until('its floating view', () => screen().includes('←→ подзадача'))
+  t('send-keys', '-t', block, 'f')
+  await until('docked', () => floating() === undefined && t('list-panes', '-t', main, '-F', '#{pane_id}').trim().split('\n').length === 2)
+  block = t('list-panes', '-t', main, '-F', '#{pane_id}').trim().split('\n').find(id => id !== main) ?? ''
+  await until('its docked view', () => screen().includes('ЭТАПЫ'))
 })
 
 test('q closes the block', async () => {

@@ -127,31 +127,41 @@ test('horizontally with layers: their names above their first columns', () => {
   const { canvas, at } = drawHorizontal(wrappers)
 
   assert.deepEqual(plain(canvas), [
-    `слой 1${' '.repeat(38)}слой 2${' '.repeat(25)}слой 3`,
+    `СЛОЙ 1 ${'┄'.repeat(33)}${' '.repeat(4)}СЛОЙ 2 ${'┄'.repeat(18)}${' '.repeat(6)}СЛОЙ 3`,
     '✓ P0 ─▶ ✓ S01 ─▶ ✓ S02 ─▶ ✓ S03 ─▶ ● S04 ─▶ ○ S05 ─▶ ○ S06 ─┬─▶ ○ S07 ─┬─▶ ○ S09',
     `${' '.repeat(60)}└─▶ ○ S08 ─┘`,
   ])
   assert.deepEqual(at.get('S05'), { x: 44, y: 1, w: 5 })
 })
 
-test('as a list: a node a row with the width for its title, parallel ones bracketed, layers ruled, commits at the right', () => {
-  const { canvas, at } = drawList(wrappers, 44, { meta: commit })
+const pad = (left: string, right: string, width = 44) => `${left}${' '.repeat(width - Array.from(left).length - Array.from(right).length)}${right}`
+
+test('as a list: each layer under its heading, done of all; its nodes on a guide, a row each, parallel ones bracketed, commits at the right', () => {
+  const { canvas, at } = drawList(wrappers, 44, { meta: commit, layerTitle: n => (n === 2 ? 'RefiningInitializer' : undefined) })
 
   assert.deepEqual(plain(canvas), [
-    `┄ слой 1 ${'┄'.repeat(35)}`,
-    '✓ P0  подготовка',
-    '✓ S01 ScriptedInitializer            2b2a9b0',
-    '✓ S02 MultiStartInitializer          1d722f2',
-    '✓ S03 экспорт MultiStart             1f625b3',
-    '● S04 интеграционные тесты',
-    `┄ слой 2 ${'┄'.repeat(35)}`,
-    '○ S05 RefiningInitializer',
-    '○ S06 экспорт Refining',
-    '┌ ○ S07 интеграция',
-    '└ ○ S08 композиция',
-    `┄ слой 3 ${'┄'.repeat(35)}`,
-    '○ S09 мутанты, сверка с #65',
+    pad('СЛОЙ 1', '● 4/5'),
+    '│ ✓ P0  подготовка',
+    pad('│ ✓ S01 ScriptedInitializer', '2b2a9b0'),
+    pad('│ ✓ S02 MultiStartInitializer', '1d722f2'),
+    pad('│ ✓ S03 экспорт MultiStart', '1f625b3'),
+    '│ ● S04 интеграционные тесты',
+    '',
+    pad('СЛОЙ 2 · RefiningInitializer', '○ 0/4'),
+    '│ ○ S05 RefiningInitializer',
+    '│ ○ S06 экспорт Refining',
+    '│ ┌ ○ S07 интеграция',
+    '│ └ ○ S08 композиция',
+    '',
+    pad('СЛОЙ 3', '○ 0/1'),
+    '│ ○ S09 мутанты, сверка с #65',
   ])
-  assert.deepEqual(at.get('S08'), { x: 2, y: 10, w: 42 })
-  assert.deepEqual(at.get('S01'), { x: 0, y: 2, w: 36 })
+  assert.deepEqual(at.get('S08'), { x: 4, y: 11, w: 40 })
+  assert.deepEqual(at.get('S01'), { x: 2, y: 2, w: 34 })
+})
+
+test('as a list without layers: no headings and no guide', () => {
+  const g = graph([item('A', 'a', [], 'done'), item('B', 'b', ['A']), item('C', 'c', ['A'])])
+
+  assert.deepEqual(plain(drawList(g, 30).canvas), ['✓ A a', '┌ ◌ B b', '└ ◌ C c'])
 })

@@ -135,13 +135,24 @@ of one stage, layer by layer. ✓ done, ● in progress, ◌ ready (all it depen
 on is done), ○ waiting, ✗ cancelled; a stage or subtask that is done shows its
 commit. An edge is drawn only where no other path already gives it.
 
-`a` shows it in a strip on the left, the subtasks a row each, parallel ones
-bracketed. ↑↓ walk the graph the cursor is in; → goes into the subtasks of
-the stage on the cursor, ← back to the stages. `enter` opens the plan at that
-line in `$EDITOR` in a popup, `s` the spec of the subtask's layer, `f` floats
-the block (both graphs across, ←→ the subtasks, ↑↓ the stages) or docks it,
-`w` picks another work, `q` closes it. The cursor is bold and underlined, with
-no background, so it reads in any theme.
+`a` shows it in a strip on the left: each layer of the stage under its
+heading (its title from the plan, done of all), its subtasks a row each on a
+guide, parallel ones bracketed. ↑↓ walk the graph the cursor is in; → goes
+into the subtasks of the stage on the cursor, ← back to the stages. `enter`
+shows the plan rendered in Typora (or `$AGENTS_MAP_VIEWER`, given the file),
+`e` edits it at the node's line in `$EDITOR` in a popup, `s` shows the spec
+of the subtask's layer, `f` floats the block (both graphs across, ←→ the
+subtasks, ↑↓ the stages) or docks it, `w` picks another work, `q` closes it.
+The cursor is bold and underlined, with no background, so it reads in any
+theme.
+
+Started by hand, outside the config, it floats and docks itself: `f` opens a
+floating pane in the middle, which its borders resize, and docks back into a
+split beside the agent:
+
+```sh
+tmux split-window -h -l 46 "$PLUGIN/blocks/agents --cwd $PWD --pane $TMUX_PANE"
+```
 
 It shows the work you pinned with `w`, else the one the agent last opened a
 plan of (the Claude Code adapter hands it over as `work`, see

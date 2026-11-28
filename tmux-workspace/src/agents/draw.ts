@@ -231,7 +231,7 @@ export function drawVertical(g: Graph, width: number, opts: VerticalOptions = {}
  * under the other. Straight edges are ` ─▶ `; forks and joins take a bus,
  * ` ─┬─▶ `. With layers, a row above names each layer over its first column.
  */
-export function drawHorizontal(g: Graph): Drawing {
+export function drawHorizontal(g: Graph, opts: Pick<ListOptions, 'layerTitle'> = {}): Drawing {
   const hasLayers = g.nodes.some(n => n.layer !== undefined)
   const top = hasLayers ? 1 : 0
   const label = (n: Node) => `${GLYPH[n.state]} ${n.id}`
@@ -260,7 +260,15 @@ export function drawHorizontal(g: Graph): Drawing {
   g.levels.forEach((level, li) => {
     const x0 = xs[li] ?? 0
     const layer = level[0]?.layer
-    if (hasLayers && layer !== undefined && g.levels[li - 1]?.[0]?.layer !== layer) canvas.put(x0, 0, layerName(layer), 'faint')
+    if (hasLayers && layer !== undefined && g.levels[li - 1]?.[0]?.layer !== layer) {
+      // The heading spans the layer's columns, ┄ to its last one.
+      let last = li
+      while (g.levels[last + 1]?.[0]?.layer === layer) last++
+      const end = (xs[last] ?? 0) + (widths[last] ?? 0)
+      const text = cut(layerHeading(layer, opts.layerTitle?.(layer)), Math.max(layerName(layer).length, end - x0 - 1))
+      canvas.put(x0, 0, text, 'label')
+      canvas.put(x0 + Array.from(text).length + 1, 0, '┄'.repeat(Math.max(0, end - x0 - Array.from(text).length - 1)), 'faint')
+    }
     level.forEach((n, r) => {
       canvas.put(x0, top + r, GLYPH[n.state], GLYPH_STYLE[n.state])
       canvas.put(x0 + 2, top + r, n.id, n.state === 'done' ? 'dim' : 'bold')
@@ -305,34 +313,60 @@ export function drawHorizontal(g: Graph): Drawing {
   return { canvas, at }
 }
 
+/** A layer as its header tells it: done of all, and a glyph for the whole. */
+function layerSummary(nodes: readonly Node[]): { glyph: string; style: Style; count: string } {
+  const done = nodes.filter(n => n.state === 'done' || n.state === 'cancelled').length
+  const count = `${done}/${nodes.length}`
+  if (done === nodes.length) return { glyph: GLYPH.done, style: GLYPH_STYLE.done, count }
+  if (nodes.some(n => n.state === 'in_progress' || n.state === 'done')) return { glyph: GLYPH.in_progress, style: GLYPH_STYLE.in_progress, count }
+  if (nodes.some(n => n.state === 'ready')) return { glyph: GLYPH.ready, style: GLYPH_STYLE.ready, count }
+  return { glyph: GLYPH.waiting, style: GLYPH_STYLE.waiting, count }
+}
+
+function layerHeading(n: number, title: string | undefined): string {
+  return `СЛОЙ ${n}${title === undefined || title === '' ? '' : ` · ${title}`}`
+}
+
+export type ListOptions = Pick<VerticalOptions, 'meta'> & {
+  /** What the plan calls a layer. */
+  layerTitle?: (n: number) => string | undefined
+}
+
 /**
  * The graph a node a row, for titles that need the width: levels in order,
- * parallel nodes bracketed `┌ ├ └`, a rule `┄ слой N` opening each layer, the
- * commit of a node at the right. An edge that skips levels is told after the
- * title; the others follow from the order.
+ * parallel nodes bracketed `┌ ├ └`, the commit of a node at the right. Each
+ * layer opens with its heading (its number, title, done of all) and its nodes
+ * hang under it on a guide `│`; a blank row parts the layers. An edge that
+ * skips levels is told after the title; the others follow from the order.
  */
-export function drawList(g: Graph, width: number, opts: Pick<VerticalOptions, 'meta'> = {}): Drawing {
+export function drawList(g: Graph, width: number, opts: ListOptions = {}): Drawing {
   const canvas = new Canvas(width)
   const at = new Map<string, Place>()
   const hasLayers = g.nodes.some(n => n.layer !== undefined)
   const levelOf = new Map(g.nodes.map(n => [n.id, n.level]))
   const idWidth = Math.max(0, ...g.nodes.map(n => n.id.length))
+  const guide = hasLayers ? 2 : 0
   g.levels.forEach((level, li) => {
     const layer = level[0]?.layer
     if (hasLayers && layer !== undefined && g.levels[li - 1]?.[0]?.layer !== layer) {
+      if (li > 0) canvas.addRow()
       const y = canvas.addRow()
-      canvas.put(0, y, '┄'.repeat(width), 'faint')
-      canvas.put(1, y, ` ${layerName(layer)} `, 'dim')
+      const sum = layerSummary(g.nodes.filter(n => n.layer === layer))
+      const right = `${sum.glyph} ${sum.count}`
+      canvas.put(0, y, cut(layerHeading(layer, opts.layerTitle?.(layer)), width - right.length - 1), 'label')
+      canvas.put(width - right.length, y, sum.glyph, sum.style)
+      canvas.put(width - sum.count.length, y, sum.count, 'faint')
     }
     level.forEach((n, i) => {
       const y = canvas.addRow()
+      if (hasLayers) canvas.put(0, y, '│', 'line')
       const bracket = level.length === 1 ? '' : i === 0 ? '┌ ' : i === level.length - 1 ? '└ ' : '├ '
-      const x = bracket.length
+      const x = guide + bracket.length
       const meta = opts.meta?.(n)
       const far = n.parents.filter(p => (levelOf.get(p) ?? 0) < n.level - 1)
       const head = `${GLYPH[n.state]} ${n.id.padEnd(idWidth)} `
       const room = width - x - head.length - (meta === undefined ? 0 : meta.length + 2)
-      if (bracket !== '') canvas.put(0, y, bracket, 'line')
+      if (bracket !== '') canvas.put(guide, y, bracket, 'line')
       canvas.put(x, y, GLYPH[n.state], GLYPH_STYLE[n.state])
       canvas.put(x + 2, y, n.id, n.state === 'done' ? 'dim' : 'bold')
       canvas.put(x + head.length, y, cut(`${n.title}${far.length === 0 ? '' : ` ← ${far.join(', ')}`}`, room), TITLE_STYLE[n.state])
