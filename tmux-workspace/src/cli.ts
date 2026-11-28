@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { ConfigError, DEFAULT_CONFIG, isEventName, loadConfig, ROOT, userConfigPath } from './config.ts'
+import { withLock } from './lock.ts'
 import {
   adapt,
   applyLayout,
@@ -223,8 +224,14 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       }
       return `hid ${hideAll(ctx).join(', ') || 'nothing'}`
     }
-    case 'adapt':
-      return adapt(ctx)
+    case 'adapt': {
+      // The resize hook starts one per resize, several at once while a window
+      // is dragged: one at a time, each reads the window as it is by then.
+      const server = t(['display-message', '-p', '#{pid}']).trim()
+      const locks = join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'tmux-workspace')
+      mkdirSync(locks, { recursive: true })
+      return withLock(join(locks, `adapt-${server}-${ctx.main}`), () => adapt(ctx))
+    }
     case 'show':
       show(ctx, block(), 'key', args.vars)
       return ''

@@ -1,13 +1,14 @@
 // Against a real tmux on a socket of its own: the person's server is never touched.
 
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { promisify } from 'node:util'
 
-import { run, runner } from '../src/cli.ts'
+import { CLI, run, runner } from '../src/cli.ts'
 import { panes } from '../src/workspace.ts'
 import type { Pane } from '../src/workspace.ts'
 
@@ -69,6 +70,7 @@ process.env.XDG_STATE_HOME = dir
 process.env.TMUX_WORKSPACE_SOCKET = SOCKET
 
 const t = runner()
+const execFileAsync = promisify(execFile)
 let main = ''
 /** The active border's style before the workspace set its own. */
 let activeBefore = ''
@@ -275,6 +277,21 @@ test('in a narrow window the strips float, and dock back once it is wide', () =>
   t(['resize-window', '-t', 'test', '-x', '120', '-y', '40'])
   assert.match(ws('adapt'), /docked side, log/)
   assert.deepEqual(all().filter(p => p.block !== '').map(p => [p.block, p.isFloating]).sort(), [['log', false], ['side', false]])
+  ws('layout', 'focus')
+})
+
+test('adapt runs one at a time: resize hooks firing together leave the blocks right', async () => {
+  // As a window being dragged narrow and back fires the hook again and again.
+  const adapts = (n: number) =>
+    Promise.all(Array.from({ length: n }, () => execFileAsync(CLI, ['--quiet', 'adapt', '--main', main])))
+  const where = () => all().filter(p => p.block !== '').map(p => [p.block, p.isFloating]).sort()
+  ws('layout', 'both')
+  t(['resize-window', '-t', 'test', '-x', '90', '-y', '40'])
+  await adapts(4)
+  assert.deepEqual(where(), [['log', true], ['side', true]])
+  t(['resize-window', '-t', 'test', '-x', '120', '-y', '40'])
+  await adapts(4)
+  assert.deepEqual(where(), [['log', false], ['side', false]])
   ws('layout', 'focus')
 })
 
