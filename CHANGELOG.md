@@ -28,6 +28,17 @@ tmux-workspace's versions; git-map and agents-map keep their own in their
 - Two hooks at once no longer lose a line of `hook.log`.
 - The tests no longer unbind the tmux server of the person running them
   (socket `tmux-workspace`): the borders and keys stayed gone after `npm test`.
+- Agents starting at once on one tmux server no longer fail to attach
+  ("tmux set-option: unknown value"), and `unbind` brings the look back
+  after them: binding is one at a time.
+- agy waits no longer for the workspace: its hook answers in about 20 ms
+  (it took 0.4 to 0.6 s on every turn and shell command) and works apart.
+- A Codex or agy session resumed after tmux started again attaches its own
+  pane: the pane kept for a session is used only while the agent is still in
+  it. A session's folder goes at its end, or after a week.
+- `hook.log` keeps a start's `source` and an end's `reason`.
+- `doctor` warns when an agent is at another version than tmux-workspace is
+  checked with ([live checks](tmux-workspace/test/live-checks.md)).
   They end the conversation, not Claude Code, and no new session start
   came to show the blocks again. git-map's mini-map stays too.
 
