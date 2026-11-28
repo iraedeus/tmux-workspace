@@ -2,14 +2,10 @@
 // float, move, close, resize, adapt to the window's width, list; and `set`
 // and `event`, which hand values over and show the blocks of an event.
 
-import { join } from 'node:path'
-import { mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-
 import { canonicalEvent, isEventName } from '../config.ts'
 import { EVENTS_VERSION } from '../events.ts'
 import { WorkspaceError } from '../kit.ts'
-import { withLock } from '../lock.ts'
+import { withServerLock } from '../lock.ts'
 import { record } from '../notify.ts'
 import { keepVars, panes } from '../workspace/panes.ts'
 import { adapt as adaptToWidth, close as closePane, hide as hideBlock, move as movePane, onEvent, resize as resizePane, show as showBlock, toggle as toggleBlock, toggleFloat as toggleFloating } from '../workspace/place.ts'
@@ -57,10 +53,7 @@ export const adapt: Handler = (a, { t }) => {
   const { ctx } = here(a, t)
   // The resize hook starts one per resize, several at once while a window
   // is dragged: one at a time, each reads the window as it is by then.
-  const server = t(['display-message', '-p', '#{pid}']).trim()
-  const locks = join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'tmux-workspace')
-  mkdirSync(locks, { recursive: true })
-  return withLock(join(locks, `adapt-${server}-${ctx.main}`), () => adaptToWidth(ctx))
+  return withServerLock(t, `adapt-${ctx.main}`, () => adaptToWidth(ctx))
 }
 
 export const list: Handler = (a, { t }) => {

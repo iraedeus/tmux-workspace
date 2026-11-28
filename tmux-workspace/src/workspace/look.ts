@@ -4,6 +4,7 @@
 
 import type { Config } from '../config.ts'
 import { shellQuote, WorkspaceError } from '../kit.ts'
+import { withServerLock } from '../lock.ts'
 import { isSupported, tmuxQuote } from '../tmux.ts'
 import type { Tmux } from '../tmux.ts'
 
@@ -108,6 +109,9 @@ export function bindings(config: Config, cli: string): { table: string; key: str
 
 const SAVED = '@ws-saved-'
 
+/** bind takes up to a second; several agents may wait for each other. */
+const BIND_LOCK = { waitMs: 15_000 }
+
 function option(t: Tmux, name: string): string {
   return t(['show-options', '-g', '-v', '-q', name]).replace(/\n$/, '')
 }
@@ -118,12 +122,18 @@ function option(t: Tmux, name: string): string {
  * undoes the last binding first.
  */
 export function bind(t: Tmux, config: Config, cli: string, configPath: string): void {
+  // Agents starting at once bind at once: one at a time, or each saves the
+  // look another has set already, and unbind cannot bring it back.
+  withServerLock(t, 'bind', () => bindNow(t, config, cli, configPath), BIND_LOCK)
+}
+
+function bindNow(t: Tmux, config: Config, cli: string, configPath: string): void {
   // An older server keeps git-map's own windows: nothing is bound.
   const version = t(['display-message', '-p', '#{version}']).trim()
   if (!isSupported(version)) {
     throw new WorkspaceError(`the tmux server is ${version}; the workspace needs 3.8 or newer (restart tmux after upgrading)`)
   }
-  if (option(t, '@ws-cli') !== '') unbind(t)
+  if (option(t, '@ws-cli') !== '') unbindNow(t)
   for (const [name, value] of lookOptions(config)) {
     t(['set-option', '-g', `${SAVED}${name}`, option(t, name)])
     t(['set-option', '-g', name, value])
@@ -147,13 +157,20 @@ export function bind(t: Tmux, config: Config, cli: string, configPath: string): 
 
 /** Undoes `bind`: the keys' old bindings and the options' old values come back. */
 export function unbind(t: Tmux): boolean {
+  return withServerLock(t, 'bind', () => unbindNow(t), BIND_LOCK)
+}
+
+function unbindNow(t: Tmux): boolean {
   if (option(t, '@ws-cli') === '') return false
   const names = t(['show-options', '-g'])
     .split('\n')
     .map(l => l.split(' ')[0] ?? '')
     .filter(n => n.startsWith(SAVED))
   for (const name of names) {
-    t(['set-option', '-g', name.slice(SAVED.length), option(t, name)])
+    const was = option(t, name)
+    // Nothing kept (it had no value of its own): tmux's default comes back.
+    if (was === '') t(['set-option', '-g', '-u', name.slice(SAVED.length)])
+    else t(['set-option', '-g', name.slice(SAVED.length), was])
     t(['set-option', '-g', '-u', name])
   }
   for (let n = 0; ; n++) {

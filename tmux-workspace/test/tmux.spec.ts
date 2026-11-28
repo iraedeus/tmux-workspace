@@ -533,3 +533,20 @@ test('watch --path with no tmux server says so', () => {
   const none = runner({ ...process.env, TMUX_WORKSPACE_SOCKET: `ws-none-${process.pid}` })
   assert.throws(() => run(['watch', '--path'], none), /tmux display-message: .*(no server|error connecting)/)
 })
+
+test('attaches at once on one server bind in turn: none fails, and unbind brings the look back as it was', async () => {
+  run(['unbind'], t)
+  const look = () => ['pane-border-status', 'pane-border-lines', 'pane-active-border-style'].map(o => t(['show-options', '-gwv', o]).trim())
+  const before = look()
+  const panes = Array.from({ length: 6 }, () => t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim())
+  for (let round = 0; round < 3; round++) {
+    for (const p of panes) run(['detach', '--main', p], t)
+    const failed = await Promise.all(
+      panes.map(p => new Promise<string>(resolve => execFile(CLI, ['attach', '--main', p], { env: process.env }, (err, _out, stderr) => resolve(err ? `${p}: ${stderr.trim()}` : '')))),
+    )
+    assert.deepEqual(failed.filter(f => f !== ''), [], `round ${round + 1}`)
+  }
+  run(['unbind'], t)
+  assert.deepEqual(look(), before)
+  for (const p of panes) t(['kill-window', '-t', p])
+})
