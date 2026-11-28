@@ -147,3 +147,135 @@ export function parseGeneralPlan(text: string): GeneralPlan {
   close()
   return { ...(title === undefined ? {} : { title: plain(title.replace(/^#\s+/, '')) }), stages }
 }
+
+export type Subtask = { id: string; title: string; line: number; status: StatusField; deps: string[] }
+
+export type Layer = { n: number; ids: string[] }
+
+export type StagePlan = { title?: string; status?: StatusField; subtasks: Subtask[]; layers: Layer[] }
+
+const ID = /^[A-Z]\d{1,3}$/
+const SUBTASK_HEADING = /^(#{2,4})\s+([A-Z]\d{1,3})[.,:]?\s+(.*)$/
+const LAYER_OF_FORMAT = /^\*\*Слой\s+(\d+)\s*:\*\*\s*(.*?)(?:\s+—\s+.*)?$/
+const LAYER_IN_PROSE = /\*\*Слой\s+(\d+)/
+
+/** The cells of a table row; a `|` inside backquotes stays in its cell. */
+function cells(row: string): string[] {
+  const out: string[] = []
+  let cell = ''
+  let code = false
+  for (const c of row.trim().replace(/^\||\|$/g, '')) {
+    if (c === '`') code = !code
+    if (c === '|' && !code) {
+      out.push(cell.trim())
+      cell = ''
+    } else cell += c
+  }
+  out.push(cell.trim())
+  return out
+}
+
+type Raw = { id: string; title: string; line: number; status?: string; deps?: string }
+
+/** Subtasks of the table whose first column is the id: the format's form, and the one before it. */
+function fromTable(lines: readonly string[]): Raw[] | undefined {
+  const at = lines.findIndex((l, i) => /^\|/.test(l.trim()) && /^id$/i.test(plain(cells(l)[0] ?? '')) && /^\|[\s|:-]+\|?$/.test((lines[i + 1] ?? '').trim()))
+  if (at < 0) return undefined
+  const head = cells(lines[at] ?? '').map(plain)
+  const column = (re: RegExp) => head.findIndex(h => re.test(h))
+  const what = Math.max(1, column(/^(Что|Подзадача|Название)$/i))
+  const deps = column(/^Завис/i)
+  const status = column(/^Статус/i)
+  const raw: Raw[] = []
+  for (let i = at + 2; i < lines.length && /^\|/.test((lines[i] ?? '').trim()); i++) {
+    const row = cells(lines[i] ?? '')
+    const id = plain(row[0] ?? '').replace(/\*/g, '')
+    if (!ID.test(id)) continue
+    raw.push({
+      id,
+      title: plain(row[what] ?? ''),
+      line: i + 1,
+      ...(deps < 0 ? {} : { deps: row[deps] ?? '' }),
+      ...(status < 0 ? {} : { status: row[status] ?? '' }),
+    })
+  }
+  return raw
+}
+
+/** Subtasks as headings `## S03. Название`, with their fields under them. */
+function fromSections(lines: readonly string[]): Raw[] {
+  const raw: Raw[] = []
+  let level = 0
+  lines.forEach((l, i) => {
+    const heading = SUBTASK_HEADING.exec(l)
+    if (heading !== null) {
+      level = (heading[1] ?? '').length
+      raw.push({ id: heading[2] ?? '', title: plain(heading[3] ?? ''), line: i + 1 })
+      return
+    }
+    const other = /^(#+)\s/.exec(l)
+    if (other !== null && (other[1] ?? '').length <= level) level = 0
+    const task = raw.at(-1)
+    if (level === 0 || task === undefined) return
+    const status = STATUS_LINE.exec(l)
+    if (status !== null && task.status === undefined) task.status = status[1] ?? ''
+    const deps = DEPS_LINE.exec(l)
+    if (deps !== null && task.deps === undefined) task.deps = deps[1] ?? ''
+  })
+  return raw
+}
+
+/**
+ * Layers from their lines: `**Слой N:** S01, S02 — пояснение` in the format,
+ * or a line that starts with `**Слой N` and names its subtasks in prose. A
+ * subtask belongs to the first layer that names it.
+ */
+function layersOf(lines: readonly string[], known: ReadonlySet<string>): Layer[] {
+  const layers: Layer[] = []
+  const placed = new Set<string>()
+  for (const l of lines) {
+    const t = l.trim()
+    const ofFormat = LAYER_OF_FORMAT.exec(t)
+    const inProse = ofFormat === null ? LAYER_IN_PROSE.exec(t) : null
+    const n = Number((ofFormat ?? inProse)?.[1] ?? NaN)
+    if (Number.isNaN(n)) continue
+    const text = (ofFormat === null ? t : ofFormat[2] ?? '').replace(/`[^`]*`/g, ' ')
+    const named: string[] = []
+    for (const m of text.matchAll(/([A-Z]\d{1,3})\s*[–-]\s*([A-Z]\d{1,3})|(?<![\w-])([A-Z]\d{1,3})(?![\w-])/g)) {
+      named.push(...(m[1] !== undefined && m[2] !== undefined ? range(m[1], m[2]) : [m[3] ?? '']))
+    }
+    const ids = named.filter(id => known.has(id) && !placed.has(id))
+    ids.forEach(id => placed.add(id))
+    const layer = layers.find(x => x.n === n)
+    if (layer === undefined) layers.push({ n, ids: [...new Set(ids)] })
+    else layer.ids.push(...ids)
+  }
+  return layers.filter(x => x.ids.length > 0)
+}
+
+/**
+ * A stage's plan: its subtasks from the table whose first column is the id,
+ * or else from headings `## S03. Название`; its layers; the status at its top.
+ * Dependencies on whole layers become their subtasks; those on subtasks of
+ * other stages are left out.
+ */
+export function parseStagePlan(text: string): StagePlan {
+  const lines = text.split('\n')
+  const title = lines.find(l => /^#\s/.test(l))
+  const firstSection = lines.findIndex(l => /^##\s/.test(l))
+  const top = (firstSection < 0 ? lines : lines.slice(0, firstSection)).map(l => STATUS_LINE.exec(l)).find(m => m !== null)
+  const raw = fromTable(lines) ?? fromSections(lines)
+  const known = new Set(raw.map(r => r.id))
+  const layers = layersOf(lines, known)
+  const subtasks = raw.map(r => {
+    const d = parseDeps(r.deps ?? '')
+    const deps = [...d.ids, ...d.layers.flatMap(n => layers.find(x => x.n === n)?.ids ?? [])]
+    return { id: r.id, title: r.title, line: r.line, status: parseStatus(r.status ?? ''), deps: [...new Set(deps)].filter(id => known.has(id) && id !== r.id) }
+  })
+  return {
+    ...(title === undefined ? {} : { title: plain(title.replace(/^#\s+/, '')) }),
+    ...(top === undefined ? {} : { status: parseStatus(top[1] ?? '') }),
+    subtasks,
+    layers,
+  }
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { parseDeps, parseGeneralPlan, parseStatus } from '../src/agents/plans.ts'
+import { parseDeps, parseGeneralPlan, parseStagePlan, parseStatus } from '../src/agents/plans.ts'
 
 test('a status of the skills\' format: its word, and the commit in backquotes', () => {
   assert.deepEqual(parseStatus('ожидает'), { status: 'waiting' })
@@ -156,4 +156,119 @@ test('a stage ends at a heading of its level; what follows is not its, and its d
   const stages = parseGeneralPlan('### Этап 01. `01-a` — а\n**Зависит:** —\n\n### Этап 02. `02-b` — б\n**Зависит:** —\n\n## Решения владельца\n\n**Статус:** чужой\n\n### Этап 03. `03-c` — в\n').stages
 
   assert.deepEqual(stages.map(s => [s.id, s.deps, s.status]), [['01', [], undefined], ['02', [], undefined], ['03', ['02'], undefined]])
+})
+
+const stagePlan = `# Этап 01 \`01-message\`: отдельный модуль отчёта
+
+**Статус:** в работе
+
+## Подзадачи
+
+| ID  | Что                             | Файлы                     | Зависит  | Статус            |
+| --- | ------------------------------- | ------------------------- | -------- | ----------------- |
+| S01 | Модель значений отчёта          | \`reporting/values.py\`     | —        | принято \`3f1a2c9\` |
+| S02 | Формирование \`a|b\` сообщения    | reporting/message.py      | S01      | в работе          |
+| S03 | Проверка сообщения по значениям | reporting/verification.py | S01      | спека             |
+| S04 | Подключение в сценарий выпуска  | release.py                | слой 2   | ожидает           |
+
+**Слой 1:** S01
+**Слой 2:** S02, S03 — разные файлы, в отличие от S04
+**Слой 3:** S04
+`
+
+test('a stage plan of the format: the table of subtasks, the layers, the status of the plan', () => {
+  const plan = parseStagePlan(stagePlan)
+
+  assert.equal(plan.title, 'Этап 01 01-message: отдельный модуль отчёта')
+  assert.deepEqual(plan.status, { status: 'in_progress' })
+  assert.deepEqual(plan.subtasks, [
+    { id: 'S01', title: 'Модель значений отчёта', line: 9, status: { status: 'done', commit: '3f1a2c9' }, deps: [] },
+    { id: 'S02', title: 'Формирование a|b сообщения', line: 10, status: { status: 'in_progress' }, deps: ['S01'] },
+    { id: 'S03', title: 'Проверка сообщения по значениям', line: 11, status: { status: 'spec' }, deps: ['S01'] },
+    { id: 'S04', title: 'Подключение в сценарий выпуска', line: 12, status: { status: 'waiting' }, deps: ['S02', 'S03'] },
+  ])
+  assert.deepEqual(plan.layers, [{ n: 1, ids: ['S01'] }, { n: 2, ids: ['S02', 'S03'] }, { n: 3, ids: ['S04'] }])
+})
+
+const oldTablePlan = `# Этап 06 \`06-wrappers\`
+
+**Статус:** согласован владельцем 2026-11-28. Следующий шаг — P0.
+
+## Подзадачи
+
+| Id | Что | Файлы | Зависит от | Кто |
+| --- | --- | --- | --- | --- |
+| P0 | Подготовка | \`.agents/\` | — | оркестратор |
+| S01 | Общий дубль \`ScriptedInitializer\` | \`tests/mocks/initializers.py\` | P0 | оркестратор |
+| S02 | \`MultiStartInitializer\` с unit-тестами | \`multi_start.py\` | S01 | исполнитель |
+| S03 | \`RefiningInitializer\` | \`refining.py\` | слой 1 | исполнитель |
+| S04 | Сверка этапа с #65 | тесты S02, S03 | S01–S03 | оркестратор |
+
+## Граф и слои
+
+- **Слой 1 — \`MultiStartInitializer\`.** S01 (оркестратор), S02 (исполнитель), прогон \`mutmut\`.
+- **Слой 2 — \`RefiningInitializer\`.** Начинается после слоя 1: S03, затем снова как S01 — ничего.
+- **Слой 3 — мутации.** S04. Если после слоёв 1 и 2 выживших нет, слой сливается со слоем 2.
+
+### S02, \`tests/unit/test_multi_start.py\`
+
+| R1 | случай |
+`
+
+test('a stage plan from before the format: no status column, layers told in prose, the first layer naming a subtask has it', () => {
+  const plan = parseStagePlan(oldTablePlan)
+
+  assert.deepEqual(plan.status, { status: 'planned' })
+  assert.deepEqual(plan.subtasks.map(s => [s.id, s.title, s.status.status, s.deps]), [
+    ['P0', 'Подготовка', 'waiting', []],
+    ['S01', 'Общий дубль ScriptedInitializer', 'waiting', ['P0']],
+    ['S02', 'MultiStartInitializer с unit-тестами', 'waiting', ['S01']],
+    ['S03', 'RefiningInitializer', 'waiting', ['S01', 'S02']],
+    ['S04', 'Сверка этапа с #65', 'waiting', ['S01', 'S02', 'S03']],
+  ])
+  assert.deepEqual(plan.layers, [{ n: 1, ids: ['S01', 'S02'] }, { n: 2, ids: ['S03'] }, { n: 3, ids: ['S04'] }])
+})
+
+const sectionsPlan = `# Папки чатов. Этап 2
+
+## S03. Показать дерево
+
+**Статус.** Принято и закоммичено в \`629f9bd\`. Отступление исполнителя.
+
+**Зависимости.** Принятый S02. Файлы \`components/sidebar.tsx\`.
+
+### Подробности S03
+
+**Статус:** не этот
+
+## S04. Создать папку
+
+**Статус.** Принято и закоммичено в \`ff14286\`.
+
+**Зависимости.** S03. Файлы \`components/sidebar.tsx\`.
+
+## R01. Рефакторинг кода ветки
+
+**Зависимости.** S04 и исправление \`5123ecf\`.
+
+## Зависимости и слои
+
+1. **Слой 1, S03.** Дерево, поиск. Ревью, PDF-карта.
+2. **Слой 2, S04.** Создание и перенос.
+`
+
+test('a stage plan of sections: a heading per subtask with its status and dependencies; ids of other stages left out', () => {
+  const plan = parseStagePlan(sectionsPlan)
+
+  assert.equal(plan.status, undefined)
+  assert.deepEqual(plan.subtasks, [
+    { id: 'S03', title: 'Показать дерево', line: 3, status: { status: 'done', commit: '629f9bd' }, deps: [] },
+    { id: 'S04', title: 'Создать папку', line: 13, status: { status: 'done', commit: 'ff14286' }, deps: ['S03'] },
+    { id: 'R01', title: 'Рефакторинг кода ветки', line: 19, status: { status: 'waiting' }, deps: ['S04'] },
+  ])
+  assert.deepEqual(plan.layers, [{ n: 1, ids: ['S03'] }, { n: 2, ids: ['S04'] }])
+})
+
+test('a plan with no subtasks has none, and no layers', () => {
+  assert.deepEqual(parseStagePlan('# План\n\nТекст про S01.\n'), { title: 'План', subtasks: [], layers: [] })
 })
