@@ -15,6 +15,7 @@ import {
   close,
   hide,
   hideAll,
+  isMarkedMain,
   keepVars,
   keysText,
   mainPane,
@@ -31,6 +32,7 @@ import {
   snapshot,
   toggle,
   toggleFloat,
+  unmarkMain,
   unbind,
   shellQuote,
   WorkspaceError,
@@ -227,8 +229,12 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
     case 'attach': {
       // bind first: on a server too old it refuses, and nothing is marked.
       bind(t, config, CLI, path)
+      // Attached already (run and the agent's own hooks both attach): the
+      // layout is the person's by now, not the remembered one.
+      const isAttached = isMarkedMain(t, ctx.main)
       markMain(t, ctx.main)
       if (args.agent !== undefined) keepVars(ctx, { agent: args.agent })
+      if (isAttached) return `${ctx.main} is the agent's pane already`
       const remembered = projectFile(t, ctx.main)
       if (config.look.remember && existsSync(remembered)) {
         restore(ctx, JSON.parse(readFileSync(remembered, 'utf8')) as SavedBlock[])
@@ -239,12 +245,17 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       return `${ctx.main} is the agent's pane`
     }
     case 'detach': {
+      // Once: a second detach (run and the agent's own hooks both send one)
+      // would remember a layout with nothing shown.
+      if (!isMarkedMain(t, ctx.main)) return `${ctx.main} is not attached: nothing to hide`
       if (config.look.remember) {
         const file = projectFile(t, ctx.main)
         mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, `${JSON.stringify(snapshot(ctx), null, 2)}\n`)
       }
-      return `hid ${hideAll(ctx).join(', ') || 'nothing'}`
+      const hidden = hideAll(ctx)
+      unmarkMain(t, ctx.main)
+      return `hid ${hidden.join(', ') || 'nothing'}`
     }
     case 'adapt': {
       // The resize hook starts one per resize, several at once while a window

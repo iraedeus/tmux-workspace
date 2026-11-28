@@ -131,7 +131,7 @@ test('blocks of one place share a strip, stacked in the order of the config', ()
   // Shares of 60% and 40%: the strip's rows split 3:2.
   const rows = side.height + log.height
   assert.ok(Math.abs(log.height - Math.round(rows * 0.4)) <= 1, `log takes 40% of ${rows} rows: ${log.height}`)
-  ws('detach')
+  ws('layout', 'focus')
 })
 
 test('a layout shows its blocks and hides the others', () => {
@@ -224,7 +224,7 @@ test('x floats a split block and docks it back where it belongs', () => {
 test('save and restore bring the blocks back where they were', () => {
   const before = all().filter(p => p.block !== '').map(p => [p.block, p.isFloating, p.left, p.top, p.width, p.height])
   assert.match(ws('save', 'mine'), /saved/)
-  ws('detach')
+  ws('layout', 'focus')
   assert.equal(all().filter(p => p.block !== '').length, 0)
   assert.match(ws('restore', 'mine'), /restored/)
   const after = all().filter(p => p.block !== '').map(p => [p.block, p.isFloating, p.left, p.top, p.width, p.height])
@@ -303,6 +303,22 @@ test('a session leaves its project\'s layout, and the next one there starts with
   assert.deepEqual(all().filter(p => p.block !== '').map(p => p.block).sort(), ['log', 'side'])
   ws('layout', 'focus')
   ws('detach')
+})
+
+test('attach and detach twice, as run and an agent\'s hooks together do: the layout is kept', () => {
+  ws('attach')
+  ws('layout', 'both')
+  ws('attach')
+  assert.deepEqual(all().filter(p => p.block !== '').map(p => p.block).sort(), ['log', 'side'])
+  ws('detach')
+  assert.match(ws('detach'), /not attached/)
+  assert.equal(t(['show-options', '-p', '-qv', '-t', main, '@ws-main']).trim(), '')
+  // The second detach saw no blocks, and left the remembered layout as the first kept it.
+  ws('attach')
+  assert.deepEqual(all().filter(p => p.block !== '').map(p => p.block).sort(), ['log', 'side'])
+  ws('layout', 'focus')
+  ws('detach')
+  ws('attach')
 })
 
 /** Waits for `ok`, polling; fails after `ms`. */

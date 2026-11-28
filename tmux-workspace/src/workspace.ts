@@ -94,6 +94,16 @@ export function markMain(t: Tmux, pane: string): void {
   t(['set-option', '-p', '-t', pane, MAIN, '1'])
 }
 
+/** Whether `pane` is marked as the agent's: attached and not detached since. */
+export function isMarkedMain(t: Tmux, pane: string): boolean {
+  return t(['show-options', '-p', '-qv', '-t', pane, MAIN]).trim() === '1'
+}
+
+/** Takes the mark off `pane`: what detach leaves. */
+export function unmarkMain(t: Tmux, pane: string): void {
+  t(['set-option', '-p', '-u', '-t', pane, MAIN])
+}
+
 export function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./%:=@+-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`
 }
