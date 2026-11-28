@@ -1,7 +1,7 @@
 // Against a real tmux on a socket of its own: the person's server is never touched.
 
 import assert from 'node:assert/strict'
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +11,7 @@ import { promisify } from 'node:util'
 import { handle } from '../adapters/codex/hook.ts'
 import { CLI, run, runner } from '../src/cli.ts'
 import { ROOT } from '../src/config.ts'
+import { detachAfter } from '../src/detachAfter.ts'
 import { panes } from '../src/workspace.ts'
 import type { Pane } from '../src/workspace.ts'
 
@@ -418,6 +419,21 @@ test('the Codex hook: git from a tool call, the plan, the end of a turn, the end
   const lines = readFileSync(join(dir, 'tmux-workspace', 'codex', 'hook.log'), 'utf8').trim().split('\n')
   assert.match(lines.at(-1) ?? '', new RegExp(`SessionEnd pane ${pane} by env -> detach \\d+ms$`))
   assert.ok(lines.some(l => / PostToolUse Bash pane %\d+ by env -> event git\.change /.test(l)))
+  t(['kill-window', '-t', pane])
+})
+
+test('detachAfter: for an agent that tells no end, the pane detaches once its process is gone', async () => {
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
+  run(['attach', '--main', pane], t)
+  const agent = spawn('sleep', ['1.5'], { stdio: 'ignore' })
+  const env = { ...process.env, TMUX: '', TMUX_PANE: '' }
+  detachAfter(agent.pid ?? 0, pane, env)
+  // Once per pane and process: a second call leaves the first waiter be.
+  const waiter = t(['show-options', '-p', '-qv', '-t', pane, '@ws-detach-after']).trim()
+  detachAfter(agent.pid ?? 0, pane, env)
+  assert.equal(t(['show-options', '-p', '-qv', '-t', pane, '@ws-detach-after']).trim(), waiter)
+  assert.equal(t(['show-options', '-p', '-qv', '-t', pane, '@ws-main']).trim(), '1')
+  await until('detached after the agent ended', () => t(['show-options', '-p', '-qv', '-t', pane, '@ws-main']).trim() === '', 8000)
   t(['kill-window', '-t', pane])
 })
 
