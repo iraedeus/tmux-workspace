@@ -5,8 +5,9 @@
 // hook.log: what came, how the pane was found, what
 // was done, how long it took.
 
-import { run, runner } from '../../src/cli.ts'
-import type { Tmux } from '../../src/workspace.ts'
+import { run } from '../../src/cli.ts'
+import { runner } from '../../src/tmux.ts'
+import type { Tmux } from '../../src/tmux.ts'
 import { findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
 import { isCodexTui, whatToDo } from './codex.ts'
 import type { HookCall } from './codex.ts'

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
-import { ROOT } from '../src/config.ts'
+import { ROOT } from '../src/kit.ts'
 import { setup, undoSetup } from '../src/setup.ts'
 import type { SetupIo } from '../src/setup.ts'
 

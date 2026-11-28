@@ -10,6 +10,9 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { stateDirOf } from '../adapters/lib/hookIo.ts'
+import { stateDir } from '../src/kit.ts'
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dir = mkdtempSync(join(tmpdir(), 'ws-hookio-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -46,4 +49,11 @@ test('the Antigravity hook too', async () => {
   const took = await runOpen(join(ROOT, 'adapters', 'antigravity', 'hook'), ['Stop'], { hookEventName: 'Stop', conversationId: 'open-2', cwd: dir }, 8000)
   assert.notEqual(took, null, 'it ended by itself')
   assert.match(readFileSync(join(dir, 'tmux-workspace', 'antigravity', 'hook.log'), 'utf8'), / Stop pane \S+ by \S+ -> event turn\.end /)
+})
+
+test("an adapter's folder is in the workspace's state folder, with XDG_STATE_HOME and without", () => {
+  for (const env of [{ XDG_STATE_HOME: '/x/state' }, { HOME: '/home/me' }]) {
+    assert.equal(stateDirOf(env, 'codex'), join(stateDir(env), 'codex'))
+  }
+  assert.equal(stateDirOf({ XDG_STATE_HOME: '/x/state' }, 'antigravity'), '/x/state/tmux-workspace/antigravity')
 })

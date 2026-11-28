@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 
-import { ROOT } from '../src/config.ts'
+import { ROOT } from '../src/kit.ts'
 
 /** What an adapter may take from the core: a module, and the names from it (none listed: any). */
 const ADAPTER_MAY_USE: Readonly<Record<string, readonly string[] | undefined>> = {
@@ -23,17 +23,7 @@ const ADAPTER_MAY_USE: Readonly<Record<string, readonly string[] | undefined>> =
  * fails, and so does one listed that is gone.
  */
 const KNOWN: readonly string[] = [
-  'adapters/antigravity/antigravity.ts takes shellQuote from src/workspace.ts',
-  'adapters/antigravity/hook.ts takes Tmux from src/workspace.ts',
   'adapters/antigravity/hook.ts takes detachAfter from src/detachAfter.ts',
-  'adapters/antigravity/hook.ts takes runner from src/cli.ts',
-  'adapters/antigravity/install.ts takes ROOT from src/config.ts',
-  'adapters/antigravity/install.ts takes WorkspaceError from src/workspace.ts',
-  'adapters/codex/codex.ts takes shellQuote from src/workspace.ts',
-  'adapters/codex/hook.ts takes Tmux from src/workspace.ts',
-  'adapters/codex/hook.ts takes runner from src/cli.ts',
-  'adapters/codex/install.ts takes ROOT from src/config.ts',
-  'adapters/codex/install.ts takes WorkspaceError from src/workspace.ts',
   'src/cli.ts imports adapters/antigravity/install.ts',
   'src/cli.ts imports adapters/codex/install.ts',
   'src/doctor.ts imports adapters/antigravity/antigravity.ts',

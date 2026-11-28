@@ -3,7 +3,7 @@
 // (agy) runs `hook <event>` on its hooks; `hook.ts` reads the call, finds
 // the pane and does it.
 
-import { shellQuote } from '../../src/workspace.ts'
+import { shellQuote } from '../../src/kit.ts'
 import { isGitCommand } from '../codex/codex.ts'
 import { nameOf } from '../lib/panes.ts'
 import type { Proc } from '../lib/panes.ts'

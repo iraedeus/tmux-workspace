@@ -10,7 +10,8 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { launchPlan, SOCKET, serverArgs, TMUX_CONF } from '../src/launch.ts'
+import { launchPlan } from '../src/launch.ts'
+import { SOCKET, serverArgs, TMUX_CONF } from '../src/tmux.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = join(ROOT, 'cli', 'tmux-workspace')

@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { run, runner } from '../src/cli.ts'
+import { run } from '../src/cli.ts'
+import { runner } from '../src/tmux.ts'
 import { worktreeDir } from '../src/spawn.ts'
 
 const SOCKET = `spawn-test-${process.pid}`

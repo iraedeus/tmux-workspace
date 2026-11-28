@@ -8,9 +8,10 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-import { run, runner } from './cli.ts'
+import { run } from './cli.ts'
+import { runner } from './tmux.ts'
+import type { Tmux } from './tmux.ts'
 import { isMarkedMain } from './workspace.ts'
-import type { Tmux } from './workspace.ts'
 
 /** On the agent's pane: the process waited for and its waiter, "<pid> <waiter pid>". */
 const WAITER = '@ws-detach-after'

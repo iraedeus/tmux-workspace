@@ -5,20 +5,8 @@
 // a subcommand that is no session (codex exec, claude -p), it runs as it is.
 
 import { spawnSync } from 'node:child_process'
-import { join } from 'node:path'
 
-import { ROOT } from './config.ts'
-
-/** The workspace's tmux server: its socket name, unless TMUX_WORKSPACE_SOCKET names another. */
-export const SOCKET = 'tmux-workspace'
-
-/** The server's tmux config: tmux out of sight (tmux.conf next to the command's folder). */
-export const TMUX_CONF = join(ROOT, 'tmux.conf')
-
-/** tmux's arguments for the workspace's server: its socket, and its config when it starts. */
-export function serverArgs(env: NodeJS.ProcessEnv): string[] {
-  return ['-L', env.TMUX_WORKSPACE_SOCKET || SOCKET, '-f', TMUX_CONF]
-}
+import { serverArgs } from './tmux.ts'
 
 /** The agents with an adapter of their own, and which of their command lines are no session. */
 const AGENTS: Readonly<Record<string, (args: readonly string[]) => boolean>> = {

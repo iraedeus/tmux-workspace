@@ -2,18 +2,18 @@
 
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { canonicalEvent, CLAUDE_PLUGIN, ConfigError, isEventName, ROOT, stateDir, userConfigPath } from './config.ts'
+import { canonicalEvent, CLAUDE_PLUGIN, isEventName, userConfigPath } from './config.ts'
 import type { Config } from './config.ts'
-import { diagnose, gatherFacts, renderDoctor, version } from './doctor.ts'
+import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
+import { CLI, ROOT, shellQuote, stateDir, version, WorkspaceError } from './kit.ts'
 import { appendRecord, EVENTS_VERSION, eventsPath, watchEvents } from './events.ts'
 import type { EventRecord } from './events.ts'
 import { loadConfig } from './load.ts'
 import { addPlugin, registryPath, removePlugin } from './registry.ts'
 import { spawn, spawnDone } from './spawn.ts'
-import { SOCKET } from './launch.ts'
 import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
 import { installCodex, removeCodex } from '../adapters/codex/install.ts'
 import { withLock } from './lock.ts'
@@ -44,11 +44,11 @@ import {
   toggleFloat,
   unmarkMain,
   unbind,
-  shellQuote,
-  WorkspaceError,
   expand,
 } from './workspace.ts'
-import type { Context, SavedBlock, Tmux } from './workspace.ts'
+import type { Context, SavedBlock } from './workspace.ts'
+import { runner } from './tmux.ts'
+import type { Tmux } from './tmux.ts'
 
 const USAGE = `usage: tmux-workspace <command> [options]
 
@@ -126,29 +126,9 @@ options:
   --at centre|pane    the menu in the middle, or at the pane's top left
   --quiet             answer on the tmux status line (the menu uses it)`
 
-export const CLI = join(ROOT, 'cli', 'tmux-workspace')
 /** What `init` writes: a short config of examples, over the default one. */
 const INIT_CONFIG = join(ROOT, 'config.init.toml')
 
-
-export function runner(env: NodeJS.ProcessEnv = process.env): Tmux {
-  // Outside tmux, the workspace's own server: the one launch starts agents on.
-  const socket = env.TMUX_WORKSPACE_SOCKET ? ['-L', env.TMUX_WORKSPACE_SOCKET] : env.TMUX ? [] : ['-L', SOCKET]
-  return (args, input) => {
-    try {
-      // env: its TMUX names the server when no socket is given.
-      return execFileSync('tmux', [...socket, ...args], {
-        env,
-        encoding: 'utf8',
-        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-        ...(input === undefined ? {} : { input }),
-      })
-    } catch (err) {
-      const stderr = (err as { stderr?: string }).stderr?.trim()
-      throw new WorkspaceError(`tmux ${args[0]}: ${stderr || (err as Error).message}`)
-    }
-  }
-}
 
 type Parsed = {
   command: string

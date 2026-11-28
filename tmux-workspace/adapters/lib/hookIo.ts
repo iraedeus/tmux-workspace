@@ -3,9 +3,9 @@
 // read the call from stdin. Shared by the Codex and Antigravity adapters.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { stateDir } from '../../src/kit.ts'
 import { lineage, pickTui, placeOf, tmuxOfAncestors } from './panes.ts'
 import type { Proc, TmuxPlace } from './panes.ts'
 
@@ -71,7 +71,7 @@ function inFolder(procs: ReadonlyMap<number, Proc>, cwd: string): Proc[] {
 
 /** An adapter's folder in the workspace's state folder. */
 export function stateDirOf(env: NodeJS.ProcessEnv, adapter: string): string {
-  return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tmux-workspace', adapter)
+  return join(stateDir(env), adapter)
 }
 
 /** A session's folder in an adapter's state folder. */

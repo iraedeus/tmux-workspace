@@ -7,9 +7,9 @@ import { ANCHORS, canonicalEvent } from './config.ts'
 import type { Anchor, Block, Config, Size } from './config.ts'
 import { menuSize } from './menuView.ts'
 import type { MenuItem } from './menuView.ts'
-
-/** Runs one tmux command; answers its output, throws when tmux refuses. */
-export type Tmux = (args: string[], input?: string) => string
+import { shellQuote, WorkspaceError } from './kit.ts'
+import { isSupported, tmuxQuote } from './tmux.ts'
+import type { Tmux } from './tmux.ts'
 
 export type Pane = {
   id: string
@@ -29,8 +29,6 @@ export type Pane = {
 }
 
 export type Box = { x: number; y: number; w: number; h: number }
-
-export class WorkspaceError extends Error {}
 
 /** Pane options the workspace keeps its marks in. */
 const BLOCK = '@ws-block'
@@ -102,10 +100,6 @@ export function isMarkedMain(t: Tmux, pane: string): boolean {
 /** Takes the mark off `pane`: what detach leaves. */
 export function unmarkMain(t: Tmux, pane: string): void {
   t(['set-option', '-p', '-u', '-t', pane, MAIN])
-}
-
-export function shellQuote(s: string): string {
-  return /^[A-Za-z0-9_./%:=@+-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`
 }
 
 /** `{name}` in a block's command, each value shell-quoted; an unknown name is empty. */
@@ -537,11 +531,6 @@ export function onEvent(ctx: Context, name: string, vars: Readonly<Record<string
   return shown
 }
 
-/** A tmux double-quoted string: `$`, `~`, `"` and `\` escaped. */
-export function tmuxQuote(s: string): string {
-  return `"${s.replace(/[\\"$~]/g, c => `\\${c}`)}"`
-}
-
 export type MenuView = {
   config: Config
   cli: string
@@ -711,15 +700,6 @@ const SAVED = '@ws-saved-'
 
 function option(t: Tmux, name: string): string {
   return t(['show-options', '-g', '-v', '-q', name]).replace(/\n$/, '')
-}
-
-/** tmux 3.8 brought what blocks need: titled floating panes, break-pane -W. */
-export function isSupported(version: string): boolean {
-  const m = /(\d+)\.(\d+)/.exec(version)
-  if (m === null) return false
-  const major = Number(m[1])
-  const minor = Number(m[2])
-  return major > 3 || (major === 3 && minor >= 8)
 }
 
 /**

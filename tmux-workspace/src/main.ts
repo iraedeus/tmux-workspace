@@ -4,7 +4,7 @@
 // quiet one still exits 0.
 
 import { runAgent } from './agentRun.ts'
-import { CLI, parseArgs, run, runner, watch } from './cli.ts'
+import { parseArgs, run, watch } from './cli.ts'
 import { runLaunch } from './launch.ts'
 import { createInterface } from 'node:readline/promises'
 
@@ -12,7 +12,8 @@ import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
 import { setup, undoSetup } from './setup.ts'
 import type { SetupIo } from './setup.ts'
 import { ConfigError } from './config.ts'
-import { WorkspaceError } from './workspace.ts'
+import { CLI, WorkspaceError } from './kit.ts'
+import { runner } from './tmux.ts'
 
 /** Answers that need no word: what changed is on screen. */
 const SILENT = new Set(['', 'shown', 'hidden', 'floating', 'docked', 'swapped'])

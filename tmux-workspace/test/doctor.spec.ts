@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 
 import { diagnose, gatherFacts, renderDoctor } from '../src/doctor.ts'
 import type { Facts } from '../src/doctor.ts'
-import type { Tmux } from '../src/workspace.ts'
+import type { Tmux } from '../src/tmux.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ws-doctor-'))
 after(() => rmSync(dir, { recursive: true, force: true }))

@@ -6,9 +6,10 @@
 //
 //   hook.ts <SessionStart|PostToolUse|Stop>   < call.json
 
-import { run, runner } from '../../src/cli.ts'
+import { run } from '../../src/cli.ts'
 import { detachAfter } from '../../src/detachAfter.ts'
-import type { Tmux } from '../../src/workspace.ts'
+import { runner } from '../../src/tmux.ts'
+import type { Tmux } from '../../src/tmux.ts'
 import { agentPid, findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
 import { folderOf, isAgyTui, whatToDo } from './antigravity.ts'
 import type { AgyCall } from './antigravity.ts'

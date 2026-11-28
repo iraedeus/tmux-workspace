@@ -12,10 +12,11 @@ import { hooksPath as agyHooksPath, readHooks as readAgyHooks } from '../adapter
 import { ourCommands as codexCommands } from '../adapters/codex/codex.ts'
 import { hooksPath as codexHooksPath, readHooks as readCodexHooks } from '../adapters/codex/install.ts'
 import { stateDirOf } from '../adapters/lib/hookIo.ts'
-import { CLAUDE_PLUGIN, ROOT } from './config.ts'
+import { CLAUDE_PLUGIN } from './config.ts'
+import { CLI, ROOT, version } from './kit.ts'
 import { loadConfig } from './load.ts'
-import { isSupported } from './workspace.ts'
-import type { Tmux } from './workspace.ts'
+import { isSupported } from './tmux.ts'
+import type { Tmux } from './tmux.ts'
 
 export type Mark = 'ok' | 'warn' | 'fail'
 
@@ -43,15 +44,6 @@ export type Facts = {
   claude: { onPath: boolean; installed?: string; id?: string }
   codex: AgentFacts
   agy: AgentFacts
-}
-
-/** tmux-workspace's version: its Claude Code plugin's, the one place it is kept. */
-export function version(): string {
-  try {
-    return String((JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')) as { version?: unknown }).version ?? '?')
-  } catch {
-    return '?'
-  }
 }
 
 function quiet(cmd: string, args: string[], env: NodeJS.ProcessEnv): string | null {
@@ -120,7 +112,7 @@ export function gatherFacts(env: NodeJS.ProcessEnv, t: Tmux): Facts {
   }
   return {
     version: version(),
-    cli: join(ROOT, 'cli', 'tmux-workspace'),
+    cli: CLI,
     codexHook: join(ROOT, 'adapters', 'codex', 'hook'),
     agyHook: join(ROOT, 'adapters', 'antigravity', 'hook'),
     tmux: quiet('tmux', ['-V'], env),

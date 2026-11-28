@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test'
 import { run } from '../src/cli.ts'
 import { loadConfig } from '../src/load.ts'
 import { addPlugin, readRegistry, registryPath, removePlugin } from '../src/registry.ts'
-import type { Tmux } from '../src/workspace.ts'
+import type { Tmux } from '../src/tmux.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ws-registry-'))
 const kept: Record<string, string | undefined> = {}

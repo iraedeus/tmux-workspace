@@ -5,8 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { ROOT } from '../../src/config.ts'
-import { WorkspaceError } from '../../src/workspace.ts'
+import { ROOT, WorkspaceError } from '../../src/kit.ts'
 import { addHooks, removeHooks } from './codex.ts'
 import type { HooksFile } from './codex.ts'
 

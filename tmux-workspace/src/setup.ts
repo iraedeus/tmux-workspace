@@ -12,11 +12,11 @@ import { removeHooks as removeAgyHooks } from '../adapters/antigravity/antigravi
 import { hooksPath as agyHooksPath, installAntigravity, readHooks as readAgyHooks } from '../adapters/antigravity/install.ts'
 import { removeHooks as removeCodexHooks } from '../adapters/codex/codex.ts'
 import { hooksPath as codexHooksPath, installCodex, readHooks as readCodexHooks } from '../adapters/codex/install.ts'
-import { ROOT, stateDir } from './config.ts'
 import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
+import { CLI, ROOT, shellQuote, stateDir } from './kit.ts'
 import { KNOWN_AGENTS } from './launch.ts'
-import { shellQuote, unbind } from './workspace.ts'
-import type { Tmux } from './workspace.ts'
+import type { Tmux } from './tmux.ts'
+import { unbind } from './workspace.ts'
 
 export const SETUP_VERSION = 1
 
@@ -27,8 +27,6 @@ export type SetupIo = { ask: (question: string) => Promise<boolean>; say: (text:
 type Change = { kind: 'link'; path: string; target: string } | { kind: 'file'; what: 'tmux.conf' | 'codex' | 'antigravity' | 'shell' | 'rc'; path: string; before: string | null; after: string }
 
 type Record_ = { version: number; changes: Change[] }
-
-const CLI = join(ROOT, 'cli', 'tmux-workspace')
 
 function recordPath(env: NodeJS.ProcessEnv): string {
   return join(stateDir(env), 'setup.json')

@@ -5,7 +5,9 @@ import { parseArgs } from '../src/cli.ts'
 import { parseConfig } from '../src/config.ts'
 import { menuSize } from '../src/menuView.ts'
 import type { MenuItem } from '../src/menuView.ts'
-import { bindings, borderFormat, expand, floatBox, keysText, projectKey, resizeHook, resizeTo, isSupported, lookOptions, menuItems, menuPopupArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
+import { shellQuote } from '../src/kit.ts'
+import { isSupported, tmuxQuote } from '../src/tmux.ts'
+import { bindings, borderFormat, expand, floatBox, keysText, projectKey, resizeHook, resizeTo, lookOptions, menuItems, menuPopupArgs, nextAnchor, shareOut } from '../src/workspace.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(

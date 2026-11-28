@@ -9,10 +9,10 @@ import { spawn, spawnSync } from 'node:child_process'
 import { constants } from 'node:os'
 import { basename } from 'node:path'
 
-import { CLI, parseArgs, run, runner } from './cli.ts'
+import { parseArgs, run } from './cli.ts'
 import { watchGit } from './gitWatch.ts'
-import { serverArgs } from './launch.ts'
-import { WorkspaceError } from './workspace.ts'
+import { CLI, WorkspaceError } from './kit.ts'
+import { runner, serverArgs } from './tmux.ts'
 
 /** The agent's name from its command: `codex` for `/usr/bin/codex`. */
 export function agentName(command: string): string {

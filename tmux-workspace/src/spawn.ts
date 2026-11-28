@@ -7,8 +7,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
-import { shellQuote, WorkspaceError } from './workspace.ts'
-import type { Tmux } from './workspace.ts'
+import { shellQuote, WorkspaceError } from './kit.ts'
+import type { Tmux } from './tmux.ts'
 
 /** The command each known agent starts with; another runs as its own name. */
 const AGENT_COMMAND: Readonly<Record<string, string>> = { 'claude-code': 'claude', codex: 'codex', antigravity: 'agy' }

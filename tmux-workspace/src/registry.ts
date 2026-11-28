@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { stateDir } from './config.ts'
+import { stateDir } from './kit.ts'
 import { withLock } from './lock.ts'
 import { readPlugin } from './plugins.ts'
 import type { Plugin } from './plugins.ts'
