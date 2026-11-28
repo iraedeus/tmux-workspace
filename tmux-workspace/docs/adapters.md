@@ -165,7 +165,7 @@ found as for Codex, with agy's TUI for Codex's; each call leaves a line in
   tmux there is no workspace: do nothing.
 - Attach once at the start, detach once at the end. An agent with no end
   event can be wrapped by `run`, which detaches for it, or have
-  `detachAfter` (`src/detachAfter.ts`) wait for its process.
+  `detachAfter` (`adapters/lib/detachAfter.ts`) wait for its process.
 - Write files in a folder of the adapter's own, one per session, and hand
   each over once with `--set` before the event that needs it.
 - Keep to the event names of the README where they fit; name the rest after

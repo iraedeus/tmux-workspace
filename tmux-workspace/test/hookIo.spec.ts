@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { stateDirOf } from '../adapters/lib/hookIo.ts'
+import { hookLog, stateDirOf } from '../adapters/lib/hookIo.ts'
 import { stateDir } from '../src/kit.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -56,4 +56,25 @@ test("an adapter's folder is in the workspace's state folder, with XDG_STATE_HOM
     assert.equal(stateDirOf(env, 'codex'), join(stateDir(env), 'codex'))
   }
   assert.equal(stateDirOf({ XDG_STATE_HOME: '/x/state' }, 'antigravity'), '/x/state/tmux-workspace/antigravity')
+})
+
+test('hookLog: calls at once each leave their line', async () => {
+  const logs = mkdtempSync(join(dir, 'log-'))
+  const code = `import { hookLog } from ${JSON.stringify(join(ROOT, 'adapters', 'lib', 'hookIo.ts'))}; hookLog(process.argv[1], 'line ' + process.argv[2])`
+  await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      new Promise<void>(done => spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', code, logs, String(i)], { stdio: 'ignore' }).on('exit', () => done())),
+    ),
+  )
+  const lines = readFileSync(join(logs, 'hook.log'), 'utf8').trim().split('\n')
+  assert.deepEqual([...lines].sort(), Array.from({ length: 20 }, (_, i) => `line ${i}`).sort())
+})
+
+test('hookLog: the log keeps the newest lines and does not grow past 400', () => {
+  const logs = mkdtempSync(join(dir, 'log-'))
+  for (let i = 0; i < 500; i++) hookLog(logs, `line ${i}`)
+  const lines = readFileSync(join(logs, 'hook.log'), 'utf8').trim().split('\n')
+  assert.ok(lines.length >= 200 && lines.length <= 400, `${lines.length} lines`)
+  assert.equal(lines.at(-1), 'line 499')
+  assert.equal(lines[0], `line ${500 - lines.length}`)
 })

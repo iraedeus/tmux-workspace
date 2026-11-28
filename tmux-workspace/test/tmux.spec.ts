@@ -10,10 +10,10 @@ import { promisify } from 'node:util'
 
 import { handle as agyHandle, reply as agyReply } from '../adapters/antigravity/hook.ts'
 import { handle } from '../adapters/codex/hook.ts'
+import { detachAfter } from '../adapters/lib/detachAfter.ts'
 import { run } from '../src/cli.ts'
 import { CLI, ROOT } from '../src/kit.ts'
 import { runner } from '../src/tmux.ts'
-import { detachAfter } from '../src/detachAfter.ts'
 import { panes } from '../src/workspace.ts'
 import type { Pane } from '../src/workspace.ts'
 

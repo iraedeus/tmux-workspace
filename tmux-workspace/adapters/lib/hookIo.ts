@@ -2,7 +2,7 @@
 // from /proc, find the agent's pane (and keep it per session), log each call,
 // read the call from stdin. Shared by the Codex and Antigravity adapters.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { stateDir } from '../../src/kit.ts'
@@ -128,15 +128,25 @@ export function agentPid(cwd: string, isTui: (p: Proc) => boolean): number | nul
   return own?.pid ?? pickTui(inFolder(procs, cwd), cwd, true, isTui)?.pid ?? null
 }
 
+/** The lines hook.log keeps: the newest LOG_LINES once it has grown to twice that. */
 const LOG_LINES = 200
 
-/** Appends a line to the adapter's hook.log, keeping the last LOG_LINES. */
+/**
+ * Appends a line to the adapter's hook.log. One short append is never lost
+ * to another hook's at the same moment; past 2 × LOG_LINES the file is cut to
+ * the newest LOG_LINES, whole or not at all (a line written while it is cut
+ * may go: rare, and it is only the log).
+ */
 export function hookLog(dir: string, line: string): void {
   try {
     const file = join(dir, 'hook.log')
     mkdirSync(dir, { recursive: true })
-    const old = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(l => l !== '') : []
-    writeFileSync(file, `${[...old.slice(-(LOG_LINES - 1)), line].join('\n')}\n`)
+    appendFileSync(file, `${line}\n`)
+    const lines = readFileSync(file, 'utf8').split('\n').filter(l => l !== '')
+    if (lines.length <= 2 * LOG_LINES) return
+    const tmp = `${file}.${process.pid}.tmp`
+    writeFileSync(tmp, `${lines.slice(-LOG_LINES).join('\n')}\n`)
+    renameSync(tmp, file)
   } catch {
     // The log is for looking into a problem; it never makes one.
   }

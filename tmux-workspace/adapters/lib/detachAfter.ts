@@ -8,10 +8,9 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-import { run } from './cli.ts'
-import { runner } from './tmux.ts'
-import type { Tmux } from './tmux.ts'
-import { isMarkedMain } from './workspace.ts'
+import { run } from '../../src/cli.ts'
+import { runner } from '../../src/tmux.ts'
+import type { Tmux } from '../../src/tmux.ts'
 
 /** On the agent's pane: the process waited for and its waiter, "<pid> <waiter pid>". */
 const WAITER = '@ws-detach-after'
@@ -45,11 +44,16 @@ export function detachAfter(pid: number, pane: string, env: NodeJS.ProcessEnv = 
   t(['set-option', '-p', '-t', pane, WAITER, `${pid} ${child.pid ?? 0}`])
 }
 
+/** Whether `pane` is attached: `@ws-main` on it (plugin API 1, read only). */
+function isAttached(t: Tmux, pane: string): boolean {
+  return t(['show-options', '-p', '-qv', '-t', pane, '@ws-main']).trim() === '1'
+}
+
 /** The waiter: each second, ends once the pane is detached (by anyone) or gone; detaches it once `pid` is gone. */
 function wait(pid: number, pane: string, t: Tmux): void {
   const timer = setInterval(() => {
     try {
-      if (!isMarkedMain(t, pane)) return stop()
+      if (!isAttached(t, pane)) return stop()
       if (isAlive(pid)) return
       run(['detach', '--main', pane], t)
       t(['set-option', '-p', '-u', '-t', pane, WAITER])
