@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { parseArgs } from '../src/cli.ts'
+import { parseArgs } from '../src/args.ts'
+import { COMMAND_NAMES, run } from '../src/cli.ts'
 
 test('reads the options and the values to hand over', () => {
   assert.deepEqual(parseArgs(['event', 'task', '--main', '%1', '--set', 'state=/a=b', '--pane', '%2']), {
@@ -44,4 +45,15 @@ test('run takes the agent\'s command after --, its options before', () => {
   assert.deepEqual(parsed.rest, [])
   assert.equal(parseArgs(['attach', '--agent', 'claude-code']).agent, 'claude-code')
   assert.throws(() => parseArgs(['attach', '--agent', 'Claude Code']), /--agent takes a name of lowercase letters, digits and -/)
+})
+
+test('the help lists every command of the table, and the table has every command the help lists', () => {
+  const listed = new Set(run(['help'], () => '').split('\n').flatMap(l => /^ {2}([a-z][a-z-]*)\b/.exec(l)?.[1] ?? []))
+  assert.deepEqual([...listed].sort(), COMMAND_NAMES.filter(n => n !== 'help').sort())
+})
+
+test('a command that lasts is not started by run: it says how to start it', () => {
+  assert.throws(() => run(['watch'], () => ''), /watch is started from the command line: tmux-workspace watch \[--main %N\]/)
+  assert.throws(() => run(['run', '--', 'true'], () => ''), /run is started from the command line: tmux-workspace run -- <command>/)
+  assert.throws(() => run(['nosuch'], () => ''), /unknown command "nosuch"\n\nusage:/)
 })
