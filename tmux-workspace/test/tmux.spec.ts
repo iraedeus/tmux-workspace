@@ -443,16 +443,17 @@ test('through its wrapper, the Antigravity hook answers agy first, then attaches
   const hook = join(ROOT, 'adapters', 'antigravity', 'hook')
   const answer = join(dir, 'agy-answer')
   const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
-  // A stand-in for agy: a process named agy that runs the hook as agy would, and ends 2 s later
-  // (`; :` keeps bash from becoming the sleep, as it does with a last command).
-  const agy = spawn('bash', ['-c', `exec -a agy bash -c "'${hook}' SessionStart < '${call}' > '${answer}'; sleep 2; :"`], { env, stdio: 'ignore' })
+  // A stand-in for agy: a process named agy that runs the hook as agy would, then stays until it is
+  // ended (`; :` keeps bash from becoming the sleep, as it does with a last command).
+  const agy = spawn('bash', ['-c', `exec -a agy bash -c "'${hook}' SessionStart < '${call}' > '${answer}'; sleep 60; :"`], { env, stdio: 'ignore', detached: true })
   const opt = (name: string) => t(['show-options', '-p', '-qv', '-t', pane, name]).trim()
   await until('the pane attached', () => opt('@ws-main') === '1')
   assert.equal(readFileSync(answer, 'utf8'), '{}\n')
   assert.equal(opt('@ws-var-agent'), 'antigravity')
   // The hook ran apart, with no ancestors of its own: it found agy among the ones handed over.
   await until('a waiter for agy', () => opt('@ws-detach-after') !== '')
-  await new Promise(r => agy.on('exit', r))
+  // agy and its sleep: the whole group.
+  process.kill(-(agy.pid ?? 0), 'SIGKILL')
   await until('detached once agy ended', () => opt('@ws-main') === '', 8000)
   t(['kill-window', '-t', pane])
 })

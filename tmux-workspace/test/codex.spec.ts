@@ -130,3 +130,45 @@ test("hook.log keeps what the call's decision rests on: a start's source, an end
     rmSync(state, { recursive: true, force: true })
   }
 })
+
+test("a session's kept pane holds while the agent's TUI is in it: the same server and pane, the agent's program", async () => {
+  const { isStillThere } = await import('../adapters/lib/panes.ts')
+  const kept = { tmux: '/tmp/tmux-1000/default,4242,0', pane: '%7' }
+  const proc = (args: string[], tmux?: string, pane?: string): Proc => ({ pid: 9, ppid: 1, args, cwd: '/w', start: 0, ...(tmux ? { tmux } : {}), ...(pane ? { pane } : {}) })
+  assert.equal(isStillThere(kept, [proc(['codex'], kept.tmux, '%7')], isCodexTui), true)
+  // tmux started again: the same socket and pane number, another server.
+  assert.equal(isStillThere(kept, [proc(['codex'], '/tmp/tmux-1000/default,5151,0', '%7')], isCodexTui), false)
+  // The pane is there, Codex is not: a shell, or another agent, in it now.
+  assert.equal(isStillThere(kept, [proc(['zsh'], kept.tmux, '%7')], isCodexTui), false)
+  assert.equal(isStillThere(kept, [], isCodexTui), false)
+})
+
+test("the end of a Codex session takes its folder away; a start takes away sessions a week old", async () => {
+  const { mkdirSync, mkdtempSync, existsSync, rmSync, utimesSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { handle } = await import('../adapters/codex/hook.ts')
+  const { pruneSessions } = await import('../adapters/lib/hookIo.ts')
+  const state = mkdtempSync(join(tmpdir(), 'tmux-workspace-codex-sessions-'))
+  try {
+    const dir = join(state, 'tmux-workspace', 'codex')
+    const session = (name: string, daysOld: number) => {
+      mkdirSync(join(dir, name), { recursive: true })
+      writeFileSync(join(dir, name, 'pane.json'), '{"tmux":"/x,1,0","pane":"%1"}')
+      const at = new Date(Date.now() - daysOld * 86_400_000)
+      utimesSync(join(dir, name), at, at)
+    }
+    session('ended', 0)
+    const env = { XDG_STATE_HOME: state, TMUX: '/none,1,0', TMUX_PANE: '%9', TMUX_WORKSPACE_CONFIG: join(state, 'none.toml') }
+    handle({ hook_event_name: 'SessionEnd', reason: 'other', session_id: 'ended' }, env, () => '')
+    assert.equal(existsSync(join(dir, 'ended')), false)
+    session('old', 8)
+    session('fresh', 1)
+    pruneSessions(dir, 7 * 86_400_000)
+    assert.equal(existsSync(join(dir, 'old')), false)
+    assert.equal(existsSync(join(dir, 'fresh')), true)
+    assert.equal(existsSync(join(dir, 'hook.log')), true, 'the log stays')
+  } finally {
+    rmSync(state, { recursive: true, force: true })
+  }
+})

@@ -8,7 +8,7 @@
 import { run } from '../../src/cli.ts'
 import { runner } from '../../src/tmux.ts'
 import type { Tmux } from '../../src/tmux.ts'
-import { callFields, findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
+import { callFields, endSession, findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
 import { isCodexTui, whatToDo } from './codex.ts'
 import type { HookCall } from './codex.ts'
 
@@ -34,6 +34,8 @@ export function handle(call: HookCall, env: NodeJS.ProcessEnv = process.env, tmu
     error = ` error: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`
     throw err
   } finally {
+    // The session is over: the pane kept for it goes, whatever detach did.
+    if (action.kind === 'detach') endSession(dirOf(env), call.session_id ?? '')
     const what = action.kind === 'event' ? `event ${action.name}` : action.kind
     const tool = call.tool_name === undefined ? '' : ` ${call.tool_name}`
     hookLog(dirOf(env), `${new Date(start).toISOString()} ${call.hook_event_name ?? '?'}${tool}${callFields(call)} pane ${found} -> ${what} ${Date.now() - start}ms${error}`)

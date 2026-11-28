@@ -22,6 +22,17 @@ export function placeOf(p: Proc | undefined): TmuxPlace | null {
   return p?.tmux && p.pane ? { tmux: p.tmux, pane: p.pane } : null
 }
 
+/**
+ * Whether a pane kept for a session still has the agent in it: a process
+ * of the agent's TUI (`isTui`) whose tmux is that server and that pane. A
+ * restarted tmux server numbers its panes again from %0, but its TMUX
+ * (socket,pid,session) is another.
+ */
+export function isStillThere(place: TmuxPlace, procs: Iterable<Proc>, isTui: (p: Proc) => boolean): boolean {
+  for (const p of procs) if (p.tmux === place.tmux && p.pane === place.pane && isTui(p)) return true
+  return false
+}
+
 /** `pid` and its ancestors, nearest first; a loop in a broken process table ends. */
 export function lineage(pid: number, procs: ReadonlyMap<number, Proc>): Proc[] {
   const out: Proc[] = []
