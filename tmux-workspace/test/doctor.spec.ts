@@ -100,6 +100,9 @@ test('Codex: hooks there but only SessionEnd ever ran: not trusted, or the app s
   assert.match(l?.fix ?? '', /codex app-server daemon restart/)
   const silent = find({ ...good(), codex: { ...good().codex, log: [] } }, /Codex/)
   assert.match(silent?.text ?? '', /no hook has run/)
+  // Codex starts its session with the first message, not when its window opens.
+  assert.match(l?.fix ?? '', /^send Codex a message/)
+  assert.match(silent?.fix ?? '', /send Codex a message/)
 })
 
 test('Codex: a start that found no pane, or failed, says so', () => {

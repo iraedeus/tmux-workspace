@@ -148,19 +148,20 @@ function parseLog(line: string): { at: string; event: string; pane: string; erro
 }
 
 /** An agent's adapter: installed, from this copy, and its hooks run and find the pane. */
-function agentLine(label: string, adapter: string, a: AgentFacts, hook: string, trust: string): Line | undefined {
+function agentLine(label: string, adapter: string, a: AgentFacts, hook: string, trust: string, first = ''): Line | undefined {
   if (!a.present && a.hooks.length === 0) return undefined
   const install = `tmux-workspace adapter install ${adapter}`
   if (a.hooks.length === 0) return { mark: 'warn', text: `${label}: the adapter is not installed`, fix: install }
   const others = a.hooks.map(program).filter(p => p !== hook)
   if (others.length > 0) return { mark: 'warn', text: `${label}: its hooks run ${[...new Set(others)].join(', ')}, not this copy's`, fix: `${install}${trust === '' ? '' : `, then ${trust}`}` }
   const calls = a.log.map(parseLog)
-  if (calls.length === 0) return { mark: 'warn', text: `${label}: no hook has run yet (${a.hooksPath})`, fix: `start it in tmux${trust === '' ? '' : `; ${trust}`}` }
+  const then = (rest: string) => [first, rest].filter(s => s !== '').join('; if that does not do it, ')
+  if (calls.length === 0) return { mark: 'warn', text: `${label}: no hook has run yet (${a.hooksPath})`, fix: then(`start it in tmux${trust === '' ? '' : `; ${trust}`}`) }
   const starts = calls.filter(c => c.event === 'SessionStart')
   const start = starts.at(-1)
   if (start === undefined) {
     const seen = [...new Set(calls.map(c => c.event))].join(', ')
-    return { mark: 'warn', text: `${label}: hooks ran (${seen}) but never SessionStart, so no pane was attached`, fix: trust === '' ? 'start it again in tmux' : trust }
+    return { mark: 'warn', text: `${label}: hooks ran (${seen}) but never SessionStart, so no pane was attached`, fix: then(trust === '' ? 'start it again in tmux' : trust) }
   }
   if (start.error !== undefined) return { mark: 'warn', text: `${label}: the last start failed: ${start.error}`, fix: 'start it again inside tmux' }
   if (start.pane === 'none') return { mark: 'warn', text: `${label}: the last start found no tmux pane`, fix: 'start it inside tmux' }
@@ -192,7 +193,14 @@ export function diagnose(f: Facts): Line[] {
     out.push({ mark: 'warn', text: `Claude Code: tmux-workspace ${f.claude.installed} installed, this copy is ${f.version}`, fix: '/plugin update tmux-workspace@claude-mods, at a Claude Code prompt' })
   } else if (f.claude.installed !== undefined) out.push({ mark: 'ok', text: `Claude Code: tmux-workspace ${f.claude.installed} installed` })
   else if (f.claude.onPath) out.push({ mark: 'warn', text: 'Claude Code: the tmux-workspace plugin is not installed', fix: '/plugin install tmux-workspace@claude-mods, at a Claude Code prompt' })
-  const codex = agentLine('Codex', 'codex', f.codex, f.codexHook, 'in Codex, /hooks and trust them; if /hooks does not list them, codex app-server daemon restart (it ends the open sessions)')
+  const codex = agentLine(
+    'Codex',
+    'codex',
+    f.codex,
+    f.codexHook,
+    'in Codex, /hooks and trust them; if /hooks does not list them, codex app-server daemon restart (it ends the open sessions)',
+    'send Codex a message: it starts its session, and runs SessionStart, with the first one, not when its window opens',
+  )
   if (codex !== undefined) out.push(codex)
   const agy = agentLine('Antigravity', 'antigravity', f.agy, f.agyHook, 'agy lists them with /hooks')
   if (agy !== undefined) out.push(agy)

@@ -99,7 +99,10 @@ and trust them.
 | `SessionEnd` | `detach` |
 
 All but `SessionEnd` run in the background, so the agent never waits on
-them. Codex in code mode calls its tools from code; the hooks fire for those
+them. Codex (0.172) starts its session with the first message, not when its
+window opens: `SessionStart`, and so the attach, comes then; a window closed
+with no message runs only `SessionEnd`. A background hook's stdin may stay
+open after its call: the hook goes on once the call's JSON is whole. Codex in code mode calls its tools from code; the hooks fire for those
 calls too.
 
 Codex's hooks are often run by its app server, a daemon apart from any tmux

@@ -98,14 +98,19 @@ this one (the command above); Codex then wants them trusted again in
 `/hooks`.
 
 **! …: no hook has run yet.** The hooks are there but the agent has not
-called them. Start the agent inside tmux. Codex runs no hook it has not been
-told to trust: open `/hooks` in Codex and trust the four tmux-workspace ones.
+called them. Start the agent inside tmux and send it a message: Codex starts
+its session, and runs SessionStart, with the first message, not when its
+window opens. Codex runs no hook it has not been told to trust: open `/hooks`
+in Codex and trust the four tmux-workspace ones.
 
 **! …: hooks ran (…) but never SessionStart, so no pane was attached.** Some
-hooks run, the start does not: for Codex, its app server still has the hooks
-it read when it started, or the start hook is not trusted. Open `/hooks` and
-trust them; if `/hooks` does not list them, `codex app-server daemon restart`
-(it ends the Codex sessions open now), then start Codex again.
+hooks run, the start does not. For Codex this is what a window opened and
+closed with no message leaves: it runs SessionEnd as it closes, and
+SessionStart only with the first message. Send it one. If the start still
+does not come, the start hook is not trusted or Codex's app server has the
+hooks it read when it started: open `/hooks` and trust them; if `/hooks` does
+not list them, `codex app-server daemon restart` (it ends the Codex sessions
+open now), then start Codex again.
 
 **! …: the last start failed: …** The hook ran and tmux said no: the message
 is tmux's. `no server running` means the agent was started outside the tmux

@@ -76,9 +76,10 @@ hooks, then start Codex again. If `/hooks` does not list them, Codex's app
 server still has the hooks it read when it started: `codex app-server daemon
 restart` (it ends the Codex sessions open now), then start Codex again.
 
-Started in tmux, Codex attaches its pane (the blocks come up), git it runs
-shows in git-map, the end of its turn is `turn.end`, and its end hides the
-blocks. `doctor` says when its hooks last ran.
+Codex starts its session with your first message, not when its window
+opens: the pane is attached once you send one. Then git it runs shows in
+git-map, the end of its turn is `turn.end`, and its end hides the blocks.
+`doctor` says when its hooks last ran.
 
 ### Antigravity
 
