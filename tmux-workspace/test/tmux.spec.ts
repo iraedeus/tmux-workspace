@@ -89,11 +89,15 @@ before(() => {
 })
 
 after(() => {
+  let socket = ''
   try {
+    socket = t(['display-message', '-p', '#{socket_path}']).trim()
     execFileSync('tmux', ['-L', SOCKET, 'kill-server'])
   } catch {
     // Gone already.
   }
+  // tmux leaves the socket file of a server killed so.
+  if (socket !== '') rmSync(socket, { force: true })
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -369,6 +373,33 @@ test('the Codex hook finds its pane without TMUX_PANE, and attaches it as codex\
   t(['kill-window', '-t', pane])
 })
 
+test('the Codex hook run by Codex\'s app server, apart from any pane: the TUI in the session\'s folder is found', async () => {
+  const folder = mkdtempSync(join(dir, 'codex-'))
+  // A stand-in for Codex's TUI: a process named codex, working in the folder, in a pane of the test server.
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', '-c', folder, "bash -c 'exec -a codex sleep 600'"]).trim()
+  const call = join(folder, 'start.json')
+  writeFileSync(call, JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'daemon-1', cwd: folder }))
+  const hook = join(ROOT, 'adapters', 'codex', 'hook')
+  // As the app server runs it: no tmux in its environment, and no pane among its ancestors (an orphan).
+  execFileSync('sh', ['-c', `env -u TMUX -u TMUX_PANE -u TMUX_WORKSPACE_SOCKET ${hook} < '${call}' > /dev/null 2>&1 &`])
+  const opt = (name: string) => t(['show-options', '-p', '-qv', '-t', pane, name]).trim()
+  await until('the TUI\'s pane marked', () => opt('@ws-main') === '1')
+  assert.equal(opt('@ws-var-agent'), 'codex')
+  // The line goes in once the call is done, after the pane is marked.
+  const logged = new RegExp(`SessionStart pane ${pane} by codex-tui -> attach`)
+  const log = () => {
+    try {
+      return readFileSync(join(dir, 'tmux-workspace', 'codex', 'hook.log'), 'utf8')
+    } catch {
+      return ''
+    }
+  }
+  await until('the call logged', () => logged.test(log()))
+  // Kept for the session's next calls.
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'tmux-workspace', 'codex', 'daemon-1', 'pane.json'), 'utf8')).pane, pane)
+  t(['kill-window', '-t', pane])
+})
+
 test('the Codex hook: git from a tool call, the plan, the end of a turn, the end of the session', () => {
   const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
   const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
@@ -383,6 +414,10 @@ test('the Codex hook: git from a tool call, the plan, the end of a turn, the end
   call({ hook_event_name: 'Stop' })
   call({ hook_event_name: 'SessionEnd' })
   assert.ok(panes(t, pane).every(p => p.block === ''), 'detached: the blocks are hidden')
+  // Each call left a line: what came, the pane and how it was found, what was done.
+  const lines = readFileSync(join(dir, 'tmux-workspace', 'codex', 'hook.log'), 'utf8').trim().split('\n')
+  assert.match(lines.at(-1) ?? '', new RegExp(`SessionEnd pane ${pane} by env -> detach \\d+ms$`))
+  assert.ok(lines.some(l => / PostToolUse Bash pane %\d+ by env -> event git\.change /.test(l)))
   t(['kill-window', '-t', pane])
 })
 

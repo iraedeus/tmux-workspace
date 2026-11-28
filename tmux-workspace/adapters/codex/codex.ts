@@ -1,6 +1,7 @@
 // The Codex adapter's pure part (docs/adapters.md): the hooks it adds to
-// Codex's hooks.json, and what each hook call does. Codex runs `hook` on its
-// session and tool events; `hook.ts` reads the call and does it.
+// Codex's hooks.json, what each hook call does, and which pane is Codex's.
+// Codex runs `hook` on its session and tool events; `hook.ts` reads the
+// call, finds the pane and does it.
 
 import { shellQuote } from '../../src/workspace.ts'
 import type { PlanItem } from '../../src/planView.ts'
@@ -71,17 +72,49 @@ export function planFromUpdate(input: unknown): PlanItem[] | null {
 }
 
 /**
- * The tmux pane `pid` runs in: the first of its ancestors that is a pane's
- * process. For a hook Codex starts without TMUX_PANE in its environment.
+ * A process, as much as finding the agent's pane needs: its parent, its
+ * command line, its folder, when it started, and the TMUX and TMUX_PANE of
+ * its environment.
  */
-export function paneOf(pid: number, panes: ReadonlyMap<number, string>, parent: (pid: number) => number | undefined): string | null {
+export type Proc = { pid: number; ppid: number; args: string[]; cwd: string; start: number; tmux?: string; pane?: string }
+
+/** Where a process runs in tmux: the server (TMUX's value) and the pane. */
+export type TmuxPlace = { tmux: string; pane: string }
+
+const placeOf = (p: Proc | undefined): TmuxPlace | null => (p?.tmux && p.pane ? { tmux: p.tmux, pane: p.pane } : null)
+
+/**
+ * The pane of the nearest ancestor of `pid` that runs in tmux: for a hook
+ * the Codex TUI starts itself, when Codex leaves TMUX out of its environment.
+ */
+export function tmuxOfAncestors(pid: number, procs: ReadonlyMap<number, Proc>): TmuxPlace | null {
   const seen = new Set<number>()
-  for (let p: number | undefined = pid; p !== undefined && p > 1 && !seen.has(p); p = parent(p)) {
-    seen.add(p)
-    const pane = panes.get(p)
-    if (pane !== undefined) return pane
+  for (let p = procs.get(pid); p !== undefined && !seen.has(p.pid); p = procs.get(p.ppid)) {
+    seen.add(p.pid)
+    const place = placeOf(p)
+    if (place !== null) return place
   }
   return null
+}
+
+/** Codex's TUI: `codex`, not its app server or its code-mode host. */
+function isCodexTui(p: Proc): boolean {
+  const name = (p.args[0] ?? '').split('/').pop()
+  return name === 'codex' && !p.args.includes('app-server')
+}
+
+/**
+ * The pane of the Codex TUI working in `cwd`. Codex's app server runs the
+ * hooks, apart from any pane: the TUI that talks to it is found by its
+ * folder. With several there, a session just starting is the newest one's;
+ * any other call cannot tell them apart, and gets none.
+ */
+export function pickCodex(procs: Iterable<Proc>, cwd: string, isStart: boolean): TmuxPlace | null {
+  const tuis = [...procs].filter(p => isCodexTui(p) && p.cwd === cwd && placeOf(p) !== null)
+  const panes = new Set(tuis.map(p => p.pane))
+  if (panes.size === 1) return placeOf(tuis[0])
+  if (panes.size === 0 || !isStart) return null
+  return placeOf(tuis.reduce((a, b) => (b.start > a.start ? b : a)))
 }
 
 /** One hook call, as Codex hands it on stdin. */

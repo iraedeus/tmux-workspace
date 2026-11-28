@@ -99,7 +99,9 @@ export function runner(env: NodeJS.ProcessEnv = process.env): Tmux {
   const socket = env.TMUX_WORKSPACE_SOCKET ? ['-L', env.TMUX_WORKSPACE_SOCKET] : []
   return (args, input) => {
     try {
+      // env: its TMUX names the server when no socket is given.
       return execFileSync('tmux', [...socket, ...args], {
+        env,
         encoding: 'utf8',
         stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         ...(input === undefined ? {} : { input }),

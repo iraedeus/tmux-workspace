@@ -96,11 +96,25 @@ and trust them.
 | `SessionEnd` | `detach` |
 
 All but `SessionEnd` run in the background, so the agent never waits on
-them. The hook finds Codex's pane by `$TMUX_PANE`, or, when Codex does not
-pass it on, as the pane whose process it descends from (on Linux, from
-`/proc`). Codex in code mode calls its tools from code; the hooks fire for
-those calls too. Codex writes no background command's output to a file, so
-bg-log has nothing to show for it yet.
+them. Codex in code mode calls its tools from code; the hooks fire for those
+calls too. Codex writes no background command's output to a file, so bg-log
+has nothing to show for it yet.
+
+Codex's hooks are often run by its app server, a daemon apart from any tmux
+pane, with no `TMUX` in its environment. So the hook finds Codex's pane, in
+this order, by:
+
+1. `$TMUX_PANE`, when the hook has it;
+2. the pane found before in the same session;
+3. the nearest of its ancestors that runs in tmux (the TUI ran the hook);
+4. the Codex TUI working in the session's folder (the app server ran it).
+   With several there, a starting session takes the newest; another call
+   finds none rather than the wrong one.
+
+It then talks to the tmux server that pane is on. 3 and 4 read `/proc`, so
+on systems without it only 1 and 2 work. Each call leaves a line in
+`~/.local/state/tmux-workspace/codex/hook.log` (the last 200): the hook, the
+pane and how it was found, what it did, how long it took, and any error.
 
 `run` and the hooks can go together, `run -- codex` for the repository's
 git.change whoever runs git, the hooks for the rest. Both attach and both

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { addHooks, isGitCommand, paneOf, planFromUpdate, removeHooks, whatToDo } from '../adapters/codex/codex.ts'
+import { addHooks, isGitCommand, pickCodex, planFromUpdate, removeHooks, tmuxOfAncestors, whatToDo } from '../adapters/codex/codex.ts'
+import type { Proc } from '../adapters/codex/codex.ts'
 
 const HOOK = '/opt/tmux workspace/adapters/codex/hook'
 
@@ -52,13 +53,30 @@ test('update_plan\'s steps as the plan file\'s items', () => {
   assert.equal(planFromUpdate(null), null)
 })
 
-test('the agent\'s pane: the one whose process the hook descends from', () => {
-  const panes = new Map([[100, '%1'], [200, '%2']])
-  const parents = new Map([[900, 800], [800, 200], [200, 1]])
-  assert.equal(paneOf(900, panes, pid => parents.get(pid)), '%2')
-  assert.equal(paneOf(900, new Map([[5, '%5']]), pid => parents.get(pid)), null)
-  // A loop in a broken process table ends.
-  assert.equal(paneOf(7, panes, () => 7), null)
+const proc = (p: Partial<Proc> & { pid: number }): Proc => ({ ppid: 1, args: [], cwd: '/', start: 0, ...p })
+
+test('the agent\'s pane from the hook\'s ancestors: the first with TMUX_PANE', () => {
+  const procs = new Map([
+    [900, proc({ pid: 900, ppid: 800 })],
+    [800, proc({ pid: 800, ppid: 200, tmux: '/tmp/tmux-1/default,5,0', pane: '%2' })],
+    [200, proc({ pid: 200, ppid: 1, tmux: '/tmp/tmux-1/default,5,0', pane: '%9' })],
+  ])
+  assert.deepEqual(tmuxOfAncestors(900, procs), { tmux: '/tmp/tmux-1/default,5,0', pane: '%2' })
+  assert.equal(tmuxOfAncestors(900, new Map([[900, proc({ pid: 900, ppid: 900 })]])), null)
+})
+
+test('the agent\'s pane from the Codex TUIs: the one in the session\'s folder; the newest on a start', () => {
+  const tui = (pid: number, pane: string, cwd: string, start: number, args = ['/usr/bin/codex']) =>
+    proc({ pid, args, cwd, start, tmux: '/tmp/tmux-1/default,5,0', pane })
+  const daemon = proc({ pid: 5, args: ['/home/u/.codex/bin/codex', 'app-server', '--listen', 'unix://'], cwd: '/r', start: 1 })
+  const one = [daemon, tui(10, '%1', '/r', 100), tui(11, '%2', '/other', 300)]
+  assert.deepEqual(pickCodex(one, '/r', false), { tmux: '/tmp/tmux-1/default,5,0', pane: '%1' })
+  const two = [...one, tui(12, '%3', '/r', 200, ['codex', '--model', 'x'])]
+  // Two in the folder: only a session that is just starting can tell, by being the newest.
+  assert.deepEqual(pickCodex(two, '/r', true), { tmux: '/tmp/tmux-1/default,5,0', pane: '%3' })
+  assert.equal(pickCodex(two, '/r', false), null)
+  // The daemon and the code-mode host are not TUIs; a codex outside tmux has no pane.
+  assert.equal(pickCodex([daemon, proc({ pid: 6, args: ['codex-code-mode-host'], cwd: '/r' }), proc({ pid: 7, args: ['codex'], cwd: '/r' })], '/r', true), null)
 })
 
 test('what each hook does', () => {
