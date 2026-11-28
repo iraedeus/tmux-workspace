@@ -171,3 +171,39 @@ test('w lists the works; enter pins the one picked, and picking it again unpins 
   await until('unpinned', () => screen().includes('.agents › map'))
   assert.equal(t('show-options', '-p', '-qv', '-t', main, '@agents-map-work').trim(), '')
 })
+
+/** A mouse event as a terminal that reports them (SGR) sends it: button `b` at cell `x`, row `y`, from 0. */
+function mouse(b: number, x: number, y: number, end = 'M'): void {
+  const hex = Buffer.from(`\x1b[<${b};${x + 1};${y + 1}${end}`).toString('hex').match(/../g) ?? []
+  t('send-keys', '-t', block, '-H', ...hex)
+}
+
+const rowOf = (text: string) => screen().split('\n').findIndex(l => l.includes(text))
+
+test('the block takes the mouse, so a double click is its own and not tmux copying a word', async () => {
+  await until('mouse on', () => t('display-message', '-p', '-t', block, '#{mouse_any_flag}').trim() === '1')
+})
+
+test('a click puts the cursor on what it lands on; a double click shows its plan; the wheel walks', async () => {
+  t('kill-pane', '-t', block)
+  block = t('split-window', '-d', '-h', '-l', '46', '-P', '-F', '#{pane_id}', '-t', main, `${BLOCK} --cwd ${repo} --pane ${main}`).trim()
+  await until('drawn', () => screen().includes('ЭТАП 01 · CORE'))
+  mouse(0, 6, rowOf('S03 Вид'))
+  mouse(0, 6, rowOf('S03 Вид'), 'm')
+  await until('on S03', () => screen().includes('S03 Вид · можно начинать'))
+  mouse(0, 2, rowOf('02 view'))
+  await until('on stage 02', () => screen().includes('02 view · ждёт 01') && screen().includes('ЭТАП 02 · VIEW'))
+  rmSync(shown, { force: true })
+  mouse(0, 2, rowOf('02 view'))
+  await until('its plan shown', () => {
+    try {
+      return readFileSync(shown, 'utf8') === join(repo, '.agents/map/general-plan.md')
+    } catch {
+      return false
+    }
+  })
+  mouse(64, 2, 5)
+  await until('the wheel up', () => screen().includes('01 core · в работе'))
+  mouse(65, 2, 5)
+  await until('and down', () => screen().includes('02 view · ждёт 01'))
+})

@@ -162,7 +162,10 @@ shows the plan rendered in Typora (or `$AGENTS_MAP_VIEWER`, given the file),
 of the subtask's layer, `f` floats the block (both graphs across, ←→ the
 subtasks, ↑↓ the stages) or docks it, `w` picks another work, `q` closes it.
 The cursor is bold and underlined, with no background, so it reads in any
-theme.
+theme. With the mouse, a click puts the cursor on a stage or a subtask (or a
+work in the list), a double click shows its plan as `enter` does (or pins the
+work), and the wheel walks as ↑↓; the block takes the mouse, so tmux does not
+copy the word under a double click.
 
 Started by hand, outside the config, it floats and docks itself: `f` opens a
 floating pane in the middle, which its borders resize, and docks back into a

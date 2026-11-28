@@ -33,10 +33,18 @@ const SGR: Record<Style, string> = {
 
 type Cell = { ch: string; style: Style; sel: boolean }
 
+/** What a click picks: a stage or a subtask of it, or a row of the list of works. */
+export type Target = { stage: string; task?: string } | { work: number }
+
+/** Cells `x` to `x + w` of row `y`, where a click picks `target`. */
+export type Spot = { x: number; y: number; w: number; target: Target }
+
 /** A grid of cells, each a character in a style; text past the edge is cut. */
 export class Canvas {
   readonly width: number
   readonly rows: Cell[][]
+  /** Where a click picks something, as the panel drew it. */
+  readonly spots: Spot[] = []
 
   constructor(width: number, height = 0) {
     this.width = Math.max(0, width)
@@ -79,6 +87,18 @@ export class Canvas {
       const cell = row[x]
       if (cell !== undefined) cell.sel = true
     }
+  }
+
+  /** Makes cells `x` to `x + w` of row `y` pick `target`, as far as they are on the canvas. */
+  spot(x: number, y: number, w: number, target: Target): void {
+    const x0 = Math.max(0, x)
+    const x1 = Math.min(this.width, x + w)
+    if (y >= 0 && x1 > x0) this.spots.push({ x: x0, y, w: x1 - x0, target })
+  }
+
+  /** What a click on cell `x` of row `y` picks. */
+  spotAt(x: number, y: number): Target | undefined {
+    return this.spots.find(s => s.y === y && x >= s.x && x < s.x + s.w)?.target
   }
 
   /** Copies `other` in at `x`, `y`, as much as fits. */

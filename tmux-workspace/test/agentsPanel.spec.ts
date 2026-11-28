@@ -84,6 +84,16 @@ test('the docked panel: the work, its stages, the subtasks of the current stage,
   assert.match(docked(view, 44, 40).lines(true)[23] ?? '', /;1;4m●/)
 })
 
+test('a click picks what it lands on: a stage, a subtask anywhere on its row, nothing on the header', () => {
+  const c = docked(view, 44, 40)
+
+  assert.deepEqual(c.spotAt(2, 3), { stage: '01' })
+  assert.deepEqual(c.spotAt(30, 23), { stage: '06', task: 'S04' })
+  assert.deepEqual(c.spotAt(0, 22), { stage: '06', task: 'S03' })
+  assert.equal(c.spotAt(0, 0), undefined)
+  assert.equal(c.spotAt(0, 39), undefined)
+})
+
 test('a short panel drops the │ rows, then scrolls both graphs to keep the cursor and its stage in view', () => {
   const lines = plain(docked(view, 44, 20))
 
@@ -138,6 +148,23 @@ test('the floating window: both graphs across, the stage and the subtask on the 
   assert.match(colored[5] ?? '', /;1;4m●\x1b\[[0-9;]*;1;4m \x1b\[[0-9;]*;1;4mS04/)
 })
 
+test('in the window a click on a stage goes to its current subtask, on a subtask to it', () => {
+  const c = floating(view, 100, 14)
+
+  assert.deepEqual(c.spotAt(1, 1), { stage: '01' })
+  assert.deepEqual(c.spotAt(39, 1), { stage: '06', task: 'S04' })
+  assert.deepEqual(c.spotAt(10, 5), { stage: '06', task: 'S01' })
+  assert.equal(c.spotAt(6, 5), undefined)
+})
+
+test('a window scrolled across picks the subtask under the click, not the one drawn there unscrolled', () => {
+  const c = floating({ ...view, cursor: { stage: '06', task: 'S09' } }, 40, 14)
+  const row = plain(c)[5] ?? ''
+  const x = row.indexOf('S09')
+
+  assert.deepEqual(c.spotAt(x, 5), { stage: '06', task: 'S09' })
+})
+
 test('a window narrower than the graph scrolls it across to keep the cursor in view', () => {
   const lines = plain(floating({ ...view, cursor: { stage: '06', task: 'S09' } }, 40, 14))
 
@@ -165,6 +192,14 @@ test('the list of works: each with its stages done and its current stage; the on
     '',
   ])
   assert.equal(lines.at(-1), '⏎ показать и закрепить  ↑↓ выбор  esc назад')
+})
+
+test('a click on a row of the list of works picks that work', () => {
+  const c = picker([chat, initializers], initializers.dir, initializers.dir, 0, 60, 8)
+
+  assert.deepEqual(c.spotAt(5, 2), { work: 1 })
+  assert.deepEqual(c.spotAt(50, 1), { work: 0 })
+  assert.equal(c.spotAt(5, 3), undefined)
 })
 
 test('picking a work pins it; picking the pinned one unpins it', () => {

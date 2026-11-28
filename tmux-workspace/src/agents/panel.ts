@@ -5,7 +5,7 @@
 
 import { currentNode, currentStage } from './current.ts'
 import { Canvas, cut, drawHorizontal, drawList, drawVertical } from './draw.ts'
-import type { Drawing, Style } from './draw.ts'
+import type { Drawing, Style, Target } from './draw.ts'
 import { graph } from './graph.ts'
 import type { Graph, Item, Node } from './graph.ts'
 import type { Stage, Work } from './works.ts'
@@ -145,7 +145,7 @@ function windowOn(total: number, n: number, y: number): number {
  * Copies `n` rows of a drawing into `c` at row `at`, scrolled to keep `focus`
  * in view, the cursor marked; in a list, with ▸ at the start of its row.
  */
-function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | undefined, mark: string | undefined, isList = false): void {
+function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | undefined, mark: string | undefined, pick: (id: string) => Target, isList = false): void {
   const target = focus === undefined ? undefined : d.at.get(focus)
   const top = windowOn(d.canvas.height, n, target?.y ?? 0)
   const m = mark === undefined ? undefined : d.at.get(mark)
@@ -154,6 +154,19 @@ function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | und
   const part = new Canvas(d.canvas.width)
   for (let y = top; y < Math.min(d.canvas.height, top + n); y++) part.rows.push(d.canvas.rows[y] ?? [])
   c.blit(part, 0, at)
+  spots(c, d, 0, at - top, top, top + n, pick, isList)
+}
+
+/**
+ * The nodes of a drawing copied in shifted by `dx`, `dy`, those of its rows
+ * `[from, to)`, as spots that pick `pick(id)`; in a list, all of the row.
+ */
+function spots(c: Canvas, d: Drawing, dx: number, dy: number, from: number, to: number, pick: (id: string) => Target, isList = false): void {
+  for (const [id, p] of d.at) {
+    if (p.y < from || p.y >= Math.min(to, d.canvas.height)) continue
+    if (isList) c.spot(0, p.y + dy, c.width, pick(id))
+    else c.spot(p.x + dx, p.y + dy, p.w, pick(id))
+  }
 }
 
 export const DOCKED_KEYS = '⏎ план  e правка  s спека  f окно  w работа'
@@ -208,13 +221,13 @@ export function docked(view: View, width: number, height: number): Canvas {
   let y = 2
   if (sd !== undefined) {
     row(c, y++, 'ЭТАПЫ', 'label', counted(sg))
-    place(c, sd, y, stageRows, stage.id, cursor?.task === undefined ? stage.id : undefined)
+    place(c, sd, y, stageRows, stage.id, cursor?.task === undefined ? stage.id : undefined, id => ({ stage: id }))
     y += stageRows
     rule(c, y++)
   }
   row(c, y++, small ? 'ПЛАН' : `ЭТАП ${stage.id} · ${stageName(stage).toUpperCase()}`, 'label', tg.nodes.length === 0 ? '' : counted(tg))
   if (tg.nodes.length === 0) row(c, y, stage.plan === undefined ? 'Плана этапа ещё нет.' : 'В плане этапа нет подзадач.', 'dim')
-  else place(c, td, y, taskRows, cursor?.task, cursor?.task, true)
+  else place(c, td, y, taskRows, cursor?.task, cursor?.task, id => ({ stage: stage.id, task: id }), true)
 
   rule(c, height - 3)
   const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
@@ -242,14 +255,19 @@ export function moveStage(work: Work, cursor: Cursor | undefined, delta: number)
   const order = drawn(stageGraph(work))
   const i = order.findIndex(n => n.id === at?.stage)
   const id = order[Math.max(0, Math.min(order.length - 1, (i < 0 ? 0 : i) + delta))]?.id
+  return id === undefined ? at : (stageCursor(work, id) ?? at)
+}
+
+/** The cursor on a stage at its current subtask, as the window puts it. */
+function stageCursor(work: Work, id: string): Cursor | undefined {
   const stage = work.stages.find(s => s.id === id)
-  if (stage === undefined) return at
+  if (stage === undefined) return undefined
   const task = currentNode(drawn(taskGraph(stage)))
   return task === undefined ? { stage: stage.id } : { stage: stage.id, task: task.id }
 }
 
 /** Copies a drawing into `c` at row `y`, `n` rows, scrolled across and down to keep `focus` in view. */
-function across(c: Canvas, d: Drawing, y: number, n: number, focus: string | undefined, marks: (string | undefined)[]): void {
+function across(c: Canvas, d: Drawing, y: number, n: number, focus: string | undefined, marks: (string | undefined)[], pick: (id: string) => Target): void {
   for (const id of marks) {
     const m = id === undefined ? undefined : d.at.get(id)
     if (m !== undefined) d.canvas.mark(m.y, m.x, m.x + m.w)
@@ -262,6 +280,7 @@ function across(c: Canvas, d: Drawing, y: number, n: number, focus: string | und
   const part = new Canvas(d.canvas.width)
   for (let r = top; r < Math.min(d.canvas.height, top + n); r++) part.rows.push(d.canvas.rows[r] ?? [])
   c.blit(part, -left, y)
+  spots(c, d, -left, y - top, top, top + n, pick)
 }
 
 export const FLOAT_KEYS = '←→ подзадача  ↑↓ этап  ⏎ план  e правка  s спека  f панель  w работа'
@@ -287,12 +306,12 @@ export function floating(view: View, width: number, height: number): Canvas {
   if (!small) {
     const sd = drawHorizontal(sg)
     const n = Math.min(sd.canvas.height, 3)
-    across(c, sd, y, n, stage.id, [stage.id])
+    across(c, sd, y, n, stage.id, [stage.id], id => stageCursor(work, id) ?? { stage: id })
     y += n
   }
   row(c, y++, small ? 'ПЛАН' : `ЭТАП ${stage.id} · ${stageName(stage).toUpperCase()}`, 'label', tg.nodes.length === 0 ? '' : counted(tg))
   if (tg.nodes.length === 0) row(c, y, stage.plan === undefined ? 'Плана этапа ещё нет.' : 'В плане этапа нет подзадач.', 'dim')
-  else across(c, drawHorizontal(tg, { layerTitle: layerTitleOf(stage) }), y, Math.max(0, height - 2 - y), cursor?.task, [cursor?.task])
+  else across(c, drawHorizontal(tg, { layerTitle: layerTitleOf(stage) }), y, Math.max(0, height - 2 - y), cursor?.task, [cursor?.task], id => ({ stage: stage.id, task: id }))
 
   const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
   row(c, height - 2, view.message ?? about, view.message === undefined ? 'plain' : 'warn')
@@ -321,6 +340,7 @@ export function picker(works: readonly Work[], shown: string, pinned: string, in
     const line = `${at === index ? '▸' : ' '} ${w.name.padEnd(nameWidth)}  ${done} из ${w.stages.length} этапов${where}${w.dir === pinned ? ' · закреплена' : ''}`
     row(c, 1 + i, line, w.dir === shown ? 'bold' : 'plain')
     if (at === index) c.mark(1 + i, 0, c.width)
+    c.spot(0, 1 + i, c.width, { work: at })
   })
   keysRow(c, height - 1, '⏎ показать и закрепить  ↑↓ выбор  esc назад')
   c.rows.length = Math.max(1, height)

@@ -10,7 +10,9 @@
 // the plan of the node rendered (Typora, or $AGENTS_MAP_VIEWER), e edits it at
 // the node's line in $EDITOR in a tmux popup, s shows the spec of the
 // subtask's layer, f floats or docks the block, w lists the works to pin one,
-// q quits.
+// q quits. The mouse is the block's: a click puts the cursor on a node (or a
+// row of the list of works), a double click shows its plan (or pins the work),
+// the wheel is ↑↓.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
@@ -20,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 
 import { chooseWork } from './agents/current.ts'
 import { docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './agents/panel.ts'
+import type { Canvas, Target } from './agents/draw.ts'
 import type { Cursor } from './agents/panel.ts'
 import { loadWorks } from './agents/works.ts'
 import type { Work } from './agents/works.ts'
@@ -68,6 +71,8 @@ let message: string | undefined
 let seen = ''
 /** The row of the list of works, while it is open. */
 let picking: number | undefined
+/** What was drawn last: where a click lands. */
+let drawnCanvas: Canvas | undefined
 
 function gitPath(name: string): string {
   const p = quiet('git', ['-C', root, 'rev-parse', '--git-path', name])
@@ -153,6 +158,7 @@ function draw(): void {
   const view = { works, ...(work === undefined ? {} : { work }), pinned: pinned !== '' && work?.dir === pinned, ...(cursor === undefined ? {} : { cursor }), ...(message === undefined ? {} : { message }) }
   const canvas =
     picking !== undefined ? picker(works, work?.dir ?? '', pinned, picking, columns, rows) : isFloat ? floating(view, columns, rows) : docked(view, columns, rows)
+  drawnCanvas = canvas
   process.stdout.write(`\x1b[H${canvas.lines(true).map(l => `${l}\x1b[K`).join('\r\n')}\x1b[J`)
 }
 
@@ -348,17 +354,60 @@ function onKey(key: string): void {
   draw()
 }
 
-process.stdout.write('\x1b[?1049h\x1b[?25l')
-process.on('exit', () => process.stdout.write('\x1b[?25h\x1b[?1049l'))
+/** Two clicks on the same thing this close (ms) are a double click. */
+const DOUBLE_CLICK = 400
+let lastClick: { target: Target; at: number } | undefined
+
+const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * A mouse event, as SGR reports it (`ESC [ < b ; x ; y M`, `m` released): a
+ * press of the left button picks what it lands on, a second one soon after on
+ * the same thing opens it, the wheel walks as ↑↓.
+ */
+function onMouse(seq: string): void {
+  const m = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/.exec(seq)
+  if (m === null || m[4] !== 'M') return
+  const button = Number(m[1])
+  if (button === 64) return onKey(UP[0] ?? '')
+  if (button === 65) return onKey(DOWN[0] ?? '')
+  if (button !== 0) return
+  const target = drawnCanvas?.spotAt(Number(m[2]) - 1, Number(m[3]) - 1)
+  if (target === undefined) return
+  const now = Date.now()
+  const double = lastClick !== undefined && same(lastClick.target, target) && now - lastClick.at < DOUBLE_CLICK
+  lastClick = double ? undefined : { target, at: now }
+  message = undefined
+  if ('work' in target) {
+    if (picking === undefined) return
+    picking = target.work
+    if (double) {
+      picking = undefined
+      return pin(target.work)
+    }
+  } else {
+    cursor = target
+    if (double) openPlan(view)
+  }
+  draw()
+}
+
+// The mouse too (1000: presses, releases and the wheel; 1006: as SGR), so a
+// double click is the block's and not tmux copying the word under it.
+process.stdout.write('\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h')
+process.on('exit', () => process.stdout.write('\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l'))
 process.stdin.setRawMode?.(true)
 process.stdin.setEncoding('utf8')
-/** The keys in a chunk of input: arrows are `ESC [ x`, Esc alone is `ESC`. */
+/** The keys in a chunk of input: mouse events are `ESC [ < …`, arrows `ESC [ x`, Esc alone is `ESC`. */
 function keys(chunk: string): string[] {
-  return chunk.match(/\x1b\[[0-9;]*[A-Za-z~]|\x1bO[A-Za-z]|\x1b|[^\x1b]/gu) ?? []
+  return chunk.match(/\x1b\[<[0-9;]*[Mm]|\x1b\[[0-9;]*[A-Za-z~]|\x1bO[A-Za-z]|\x1b|[^\x1b]/gu) ?? []
 }
 
 process.stdin.on('data', (chunk: string) => {
-  for (const key of keys(chunk)) onKey(key.replace(/^\x1bO/, '\x1b['))
+  for (const key of keys(chunk)) {
+    if (key.startsWith('\x1b[<')) onMouse(key)
+    else onKey(key.replace(/^\x1bO/, '\x1b['))
+  }
 })
 process.stdout.on('resize', draw)
 setInterval(tick, 700)
