@@ -32,15 +32,14 @@ any language.
 
    ```sh
    tmux-workspace event turn.end --main "$TMUX_PANE"
-   tmux-workspace set --main "$TMUX_PANE" --set work=/path/repo/.agents/initializers
+   tmux-workspace set --main "$TMUX_PANE" --set log=/tmp/build.log
    ```
 
    The known events and the names any other may take are in the README's
    [Events](../README.md#events). A value handed over with `--set` is kept
    on the agent's pane (`@ws-var-<name>`): a block's `cmd` gets it as
    `{name}`, and a block that is up follows it with `watch`. What a plugin
-   reads is the plugin's to say: agents-map's `work` is in its
-   [README](https://github.com/iraedeus/claude-mods/tree/main/agents-map#which-work). An agent that cannot tell an event need not:
+   reads is the plugin's to say, in its README. An agent that cannot tell an event need not:
    the block shows when its key is pressed.
 
 3. **Detach** when the agent ends:
@@ -73,8 +72,8 @@ exits with the command's code. Outside tmux, it first starts a tmux session
 to do this in. `--no-git` leaves the repository unwatched.
 
 Ctrl+C and the other keys go to the agent; `run` stays until the agent ends.
-What `run` cannot see is what goes on inside the agent: the work of
-`.agents` it is busy with, the end of its turn. For those, an adapter has to follow the agent itself;
+What `run` cannot see is what goes on inside the agent: what it works on,
+the end of its turn. For those, an adapter has to follow the agent itself;
 `run` and such an adapter may work together, `run` for the pane and the
 repository, the agent's hooks for the rest.
 
@@ -112,7 +111,8 @@ pane, with no `TMUX` in its environment. So the hook finds Codex's pane, in
 this order, by:
 
 1. `$TMUX_PANE`, when the hook has it;
-2. the pane found before in the same session;
+2. the pane found before in the same session, while Codex's TUI is still in
+   it (after tmux started again, a resumed session is found anew);
 3. the nearest of its ancestors that runs in tmux (the TUI ran the hook);
 4. the Codex TUI working in the session's folder (the app server ran it).
    With several there, a starting session takes the newest; another call
@@ -125,8 +125,11 @@ now), then start Codex again.
 
 It then talks to the tmux server that pane is on. 3 and 4 read `/proc`, so
 on systems without it only 1 and 2 work. Each call leaves a line in
-`~/.local/state/tmux-workspace/codex/hook.log` (the last 200): the hook, the
-pane and how it was found, what it did, how long it took, and any error.
+`~/.local/state/tmux-workspace/codex/hook.log` (the last 200): the hook, a
+start's `source` and an end's `reason`, the pane and how it was found, what
+it did, how long it took, and any error. The pane found for a session is
+kept in a folder of the session's own beside the log; the folder goes at the
+session's end, or after a week.
 
 `run` and the hooks can go together, `run -- codex` for the repository's
 git.change whoever runs git, the hooks for the rest. Both attach and both

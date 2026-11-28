@@ -3,7 +3,7 @@
 A plugin is a folder with a `workspace.toml`: it names the plugin and the
 blocks it brings. The workspace reads the plugins' blocks first, then the
 default config over them, then your config over that. The core knows nothing
-of any one block, and brings none: git-map and agents-map are plugins like
+of any one block, and brings none: git-map and agents-status are plugins like
 any other.
 
 ## The manifest
@@ -31,8 +31,8 @@ folder. A manifest has no layouts and no `[workspace]`: those are the
 config's.
 
 `order` places a block in a strip it shares: lower first, then in the order
-the blocks came. git-map is 10 and agents-map 40, with room between them;
-without `order` a block comes after them (100).
+the blocks came. git-map is 10, with room after it; without `order` a block
+comes after such ones (100).
 
 A tmux-workspace speaks the plugin APIs from its oldest to its newest; this
 one speaks 1. A manifest without `api` is taken for the newest. One whose
@@ -79,15 +79,15 @@ changes the fields it names, and the rest stay as the plugin has them:
 
 ```toml
 [[block]]
-name = "agents-map"
-place = "right"
+name = "git-map"
+place = "left"
 ```
 
 `enabled = false` takes a block out:
 
 ```toml
 [[block]]
-name = "agents-map"
+name = "git-map"
 enabled = false
 ```
 
@@ -154,7 +154,7 @@ Each line is one JSON record:
 
 ```json
 {"v":1,"kind":"event","name":"git.change","main":"%3","vars":{},"at":1764288000000}
-{"v":1,"kind":"set","main":"%3","vars":{"work":"/repo/.agents/initializers"},"at":1764288000100}
+{"v":1,"kind":"set","main":"%3","vars":{"log":"/tmp/build.log"},"at":1764288000100}
 ```
 
 | Field | Means |

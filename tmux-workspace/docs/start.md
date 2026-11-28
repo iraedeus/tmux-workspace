@@ -28,7 +28,7 @@ For Codex, Antigravity, any other agent, or Claude Code with the keys from the
 start of tmux:
 
 ```text
-git clone git@github.com:iraedeus/tmux-workspace.git ~/Projects/tmux-workspace
+git clone https://github.com/iraedeus/tmux-workspace.git ~/Projects/tmux-workspace
 cd ~/Projects/tmux-workspace
 ```
 
@@ -80,7 +80,8 @@ it. What each one means: [troubleshooting.md](troubleshooting.md).
 ### Claude Code
 
 Start it inside tmux. `prefix W` (`Ctrl+B`, then `Shift+W`) opens the menu;
-`g` and `a` show git-map and agents-map; `/ws` at the prompt does the same.
+`g` shows git-map and `j` agents-status's list; `/ws` at the prompt opens the
+menu too.
 
 ### Codex
 

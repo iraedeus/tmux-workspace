@@ -71,6 +71,16 @@ tmux-workspace plugin add ~/Projects/claude-mods/git-map
 (`/plugin install git-map@claude-mods`, from the `iraedeus/claude-mods` marketplace), whose
 mods add them when a session starts.
 
+## The agents' versions
+
+**! Codex 0.180.0: tmux-workspace is checked with 0.172.0, and may not
+follow all it does.** (or `Claude Code`, `Antigravity`) The agent is at a
+version whose first two numbers differ from the one tmux-workspace was last
+checked with. It may well work: agents add hooks and change what they send,
+and tmux-workspace follows them in its releases. If something does not work,
+open an [issue](https://github.com/iraedeus/tmux-workspace/issues) with this line and the hook log's last lines. A different last
+number says nothing.
+
 ## Claude Code
 
 **! Claude Code: the tmux-workspace plugin is not installed.** Claude Code is
@@ -80,6 +90,12 @@ on PATH but has no tmux-workspace: at a Claude Code prompt,
 **! Claude Code: tmux-workspace v installed, this copy is w.** Claude Code
 runs an older copy from its cache: `/plugin update tmux-workspace@tmux-workspace`,
 then a new session.
+
+Claude Code keeps a copy of tmux-workspace in its cache for each version
+number. A copy taken from GitHub between releases has the same number as
+the one cached, so `doctor` cannot tell them apart: to run the new one,
+`/plugin uninstall tmux-workspace@tmux-workspace`, then
+`/plugin install tmux-workspace@tmux-workspace`.
 
 ## Codex and Antigravity
 

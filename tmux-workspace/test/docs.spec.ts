@@ -161,3 +161,24 @@ test('the links between the pages lead to files and headings that are there', ()
   }
   assert.deepEqual(broken, [])
 })
+
+test('the pages show no agents-map and no Russian: the alpha is in English, its examples git-map and agents-status', () => {
+  const pages = ['README.md', 'tmux-workspace/README.md', ...['start.md', 'troubleshooting.md', 'plugins.md', 'adapters.md'].map(p => `tmux-workspace/docs/${p}`)]
+  const found: string[] = []
+  for (const page of pages) {
+    readFileSync(join(REPO, page), 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        if (/agents-map|\p{Script=Cyrillic}/u.test(line)) found.push(`${page}:${i + 1}: ${line}`)
+      })
+  }
+  assert.deepEqual(found, [])
+})
+
+test('the config page says what of TOML the config reads, and what it does not', () => {
+  const page = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  const config = page.slice(page.indexOf('## Config'), page.indexOf('\n## ', page.indexOf('## Config') + 3))
+  assert.match(config, /subset of TOML/)
+  assert.match(config, /inline tables/)
+  assert.match(config, /multi-line strings/)
+})
