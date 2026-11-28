@@ -133,3 +133,14 @@ test('blocks/agents --json prints the works of the repository the folder is in',
   assert.deepEqual((JSON.parse(out) as { name: string }[]).map(w => w.name), ['fix'])
   assert.deepEqual(loadWorks(root).map(w => w.name), ['fix'])
 })
+
+test('in a stage that is done, a subtask with no status of its own is done too; a cancelled one stays cancelled', () => {
+  const { root } = repo({
+    '.agents/w/general-plan.md': '### Этап 01. `01-a` — а\n\n**Статус:** принято\n\n### Этап 02. `02-b` — б\n\n**Статус:** в работе\n',
+    '.agents/w/01-a/plan.md': '| ID | Что | Статус |\n| --- | --- | --- |\n| S01 | x | |\n| S02 | y | отменено |\n',
+    '.agents/w/02-b/plan.md': '| ID | Что |\n| --- | --- |\n| S01 | x |\n',
+  })
+  const stages = loadWork(root, join(root, '.agents/w')).stages
+
+  assert.deepEqual(stages.map(s => s.subtasks.map(t => t.status.status)), [['done', 'cancelled'], ['waiting']])
+})

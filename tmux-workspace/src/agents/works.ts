@@ -91,7 +91,9 @@ const ACTIVE: readonly string[] = ['spec', 'in_progress', 'done']
 /**
  * A stage's status when the general plan gives none: its plan's, or planned
  * when it has a plan, waiting when not. Work begun in its subtasks makes a
- * stage that is not yet done in progress.
+ * stage that is not yet done in progress. A stage that is done has done its
+ * subtasks: those still waiting in its plan were never marked, as plans from
+ * before the format did not.
  */
 function stageStatus(given: StatusField | undefined, plan: StagePlan | undefined): StatusField {
   const status = given ?? plan?.status ?? { status: plan === undefined ? 'waiting' : 'planned' }
@@ -128,15 +130,16 @@ export function loadWork(root: string, dir: string): Work {
     const own = plan === undefined ? undefined : parseStagePlan(read(plan) ?? '')
     const before = ids[i - 1]
     const stageName = given?.name ?? folder
+    const status = stageStatus(given?.status, own)
     return {
       id,
       ...(stageName === undefined ? {} : { name: stageName }),
       title: given?.title || own?.title || folder || id,
       ...(given === undefined ? {} : { line: given.line }),
       ...(plan === undefined ? {} : { plan }),
-      status: stageStatus(given?.status, own),
+      status,
       deps: given?.deps ?? (before === undefined ? [] : [before]),
-      subtasks: own?.subtasks ?? [],
+      subtasks: (own?.subtasks ?? []).map(t => (status.status === 'done' && t.status.status === 'waiting' ? { ...t, status: { status: 'done' as const } } : t)),
       layers: own?.layers ?? [],
     }
   })
