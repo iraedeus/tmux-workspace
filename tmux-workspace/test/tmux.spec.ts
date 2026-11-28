@@ -386,7 +386,7 @@ test('the Codex hook run by Codex\'s app server, apart from any pane: the TUI in
   await until('the TUI\'s pane marked', () => opt('@ws-main') === '1')
   assert.equal(opt('@ws-var-agent'), 'codex')
   // The line goes in once the call is done, after the pane is marked.
-  const logged = new RegExp(`SessionStart pane ${pane} by codex-tui -> attach`)
+  const logged = new RegExp(`SessionStart pane ${pane} by tui -> attach`)
   const log = () => {
     try {
       return readFileSync(join(dir, 'tmux-workspace', 'codex', 'hook.log'), 'utf8')

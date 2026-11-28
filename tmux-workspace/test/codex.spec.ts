@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { addHooks, isGitCommand, pickCodex, planFromUpdate, removeHooks, tmuxOfAncestors, whatToDo } from '../adapters/codex/codex.ts'
-import type { Proc } from '../adapters/codex/codex.ts'
+import { addHooks, isCodexTui, isGitCommand, planFromUpdate, removeHooks, whatToDo } from '../adapters/codex/codex.ts'
+import { pickTui, placeOf, tmuxOfAncestors } from '../adapters/lib/panes.ts'
+import type { Proc } from '../adapters/lib/panes.ts'
 
 const HOOK = '/opt/tmux workspace/adapters/codex/hook'
 
@@ -70,6 +71,7 @@ test('the agent\'s pane from the Codex TUIs: the one in the session\'s folder; t
     proc({ pid, args, cwd, start, tmux: '/tmp/tmux-1/default,5,0', pane })
   const daemon = proc({ pid: 5, args: ['/home/u/.codex/bin/codex', 'app-server', '--listen', 'unix://'], cwd: '/r', start: 1 })
   const one = [daemon, tui(10, '%1', '/r', 100), tui(11, '%2', '/other', 300)]
+  const pickCodex = (procs: Proc[], cwd: string, isStart: boolean) => placeOf(pickTui(procs, cwd, isStart, isCodexTui) ?? undefined)
   assert.deepEqual(pickCodex(one, '/r', false), { tmux: '/tmp/tmux-1/default,5,0', pane: '%1' })
   const two = [...one, tui(12, '%3', '/r', 200, ['codex', '--model', 'x'])]
   // Two in the folder: only a session that is just starting can tell, by being the newest.

@@ -5,6 +5,8 @@
 
 import { shellQuote } from '../../src/workspace.ts'
 import type { PlanItem } from '../../src/planView.ts'
+import { nameOf } from '../lib/panes.ts'
+import type { Proc } from '../lib/panes.ts'
 
 /** A command hook in Codex's hooks.json. */
 export type Handler = { type: string; command?: string; timeout?: number; async?: boolean; [key: string]: unknown }
@@ -71,50 +73,9 @@ export function planFromUpdate(input: unknown): PlanItem[] | null {
   })
 }
 
-/**
- * A process, as much as finding the agent's pane needs: its parent, its
- * command line, its folder, when it started, and the TMUX and TMUX_PANE of
- * its environment.
- */
-export type Proc = { pid: number; ppid: number; args: string[]; cwd: string; start: number; tmux?: string; pane?: string }
-
-/** Where a process runs in tmux: the server (TMUX's value) and the pane. */
-export type TmuxPlace = { tmux: string; pane: string }
-
-const placeOf = (p: Proc | undefined): TmuxPlace | null => (p?.tmux && p.pane ? { tmux: p.tmux, pane: p.pane } : null)
-
-/**
- * The pane of the nearest ancestor of `pid` that runs in tmux: for a hook
- * the Codex TUI starts itself, when Codex leaves TMUX out of its environment.
- */
-export function tmuxOfAncestors(pid: number, procs: ReadonlyMap<number, Proc>): TmuxPlace | null {
-  const seen = new Set<number>()
-  for (let p = procs.get(pid); p !== undefined && !seen.has(p.pid); p = procs.get(p.ppid)) {
-    seen.add(p.pid)
-    const place = placeOf(p)
-    if (place !== null) return place
-  }
-  return null
-}
-
 /** Codex's TUI: `codex`, not its app server or its code-mode host. */
-function isCodexTui(p: Proc): boolean {
-  const name = (p.args[0] ?? '').split('/').pop()
-  return name === 'codex' && !p.args.includes('app-server')
-}
-
-/**
- * The pane of the Codex TUI working in `cwd`. Codex's app server runs the
- * hooks, apart from any pane: the TUI that talks to it is found by its
- * folder. With several there, a session just starting is the newest one's;
- * any other call cannot tell them apart, and gets none.
- */
-export function pickCodex(procs: Iterable<Proc>, cwd: string, isStart: boolean): TmuxPlace | null {
-  const tuis = [...procs].filter(p => isCodexTui(p) && p.cwd === cwd && placeOf(p) !== null)
-  const panes = new Set(tuis.map(p => p.pane))
-  if (panes.size === 1) return placeOf(tuis[0])
-  if (panes.size === 0 || !isStart) return null
-  return placeOf(tuis.reduce((a, b) => (b.start > a.start ? b : a)))
+export function isCodexTui(p: Proc): boolean {
+  return nameOf(p) === 'codex' && !p.args.includes('app-server')
 }
 
 /** One hook call, as Codex hands it on stdin. */
