@@ -1,4 +1,4 @@
 #!/bin/sh
 # tmux-workspace: blocks around a coding agent in tmux. See ../README.md.
 here=$(dirname "$(readlink -f "$0")")
-exec node --experimental-strip-types --no-warnings "$here/../src/main.ts" "$@"
+exec node --experimental-strip-types --no-warnings "$here/main.ts" "$@"

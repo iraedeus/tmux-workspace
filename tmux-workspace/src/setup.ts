@@ -14,7 +14,7 @@ import { removeHooks as removeCodexHooks } from '../adapters/codex/codex.ts'
 import { hooksPath as codexHooksPath, installCodex, readHooks as readCodexHooks } from '../adapters/codex/install.ts'
 import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
 import { CLI, ROOT, shellQuote, stateDir } from './kit.ts'
-import { KNOWN_AGENTS } from './launch.ts'
+import type { Adapter } from './kit.ts'
 import type { Tmux } from './tmux.ts'
 import { unbind } from './workspace.ts'
 
@@ -126,8 +126,8 @@ function sourceBlock(file: string): string {
 }
 
 /** Agents started from a terminal on the workspace's server: shell.sh, and its line in the shell's rc. */
-async function shellStep(env: NodeJS.ProcessEnv, io: SetupIo): Promise<void> {
-  const agents = KNOWN_AGENTS.filter(a => onPath(a, env))
+async function shellStep(env: NodeJS.ProcessEnv, io: SetupIo, adapters: readonly Adapter[]): Promise<void> {
+  const agents = adapters.map(a => a.command).filter(a => onPath(a, env))
   if (agents.length === 0) return
   const file = shellFile(env)
   const rc = rcFile(env)
@@ -154,7 +154,7 @@ async function shellStep(env: NodeJS.ProcessEnv, io: SetupIo): Promise<void> {
 }
 
 /** setup: asks, and does what the person says yes to; then tells how to add plugins, and what doctor finds. */
-export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): Promise<void> {
+export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux, adapters: readonly Adapter[]): Promise<void> {
   const link = linkPath(env)
   let isLinked = false
   try {
@@ -192,7 +192,7 @@ export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): Promi
     }
   }
 
-  await shellStep(env, io)
+  await shellStep(env, io, adapters)
 
   const home = env.HOME || homedir()
   const codexHook = join(ROOT, 'adapters', 'codex', 'hook')

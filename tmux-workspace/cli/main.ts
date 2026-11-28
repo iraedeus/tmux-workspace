@@ -1,19 +1,21 @@
 // The tmux-workspace command: runs one command and prints its answer, or with
 // --quiet (the menu's commands, whose output tmux would show in the pane)
 // tells it on the tmux status line; a failure says why the same way, and a
-// quiet one still exits 0.
+// quiet one still exits 0. The one place the core (src/) and the adapters
+// (adapters/) meet: it hands the core the list of adapters.
 
-import { runAgent } from './agentRun.ts'
-import { parseArgs, run, watch } from './cli.ts'
-import { runLaunch } from './launch.ts'
 import { createInterface } from 'node:readline/promises'
 
-import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
-import { setup, undoSetup } from './setup.ts'
-import type { SetupIo } from './setup.ts'
-import { ConfigError } from './config.ts'
-import { CLI, WorkspaceError } from './kit.ts'
-import { runner } from './tmux.ts'
+import { ADAPTERS } from '../adapters/index.ts'
+import { runAgent } from '../src/agentRun.ts'
+import { parseArgs, run, watch } from '../src/cli.ts'
+import { ConfigError } from '../src/config.ts'
+import { diagnose, gatherFacts, renderDoctor } from '../src/doctor.ts'
+import { CLI, WorkspaceError } from '../src/kit.ts'
+import { runLaunch } from '../src/launch.ts'
+import { setup, undoSetup } from '../src/setup.ts'
+import type { SetupIo } from '../src/setup.ts'
+import { runner } from '../src/tmux.ts'
 
 /** Answers that need no word: what changed is on screen. */
 const SILENT = new Set(['', 'shown', 'hidden', 'floating', 'docked', 'swapped'])
@@ -43,7 +45,7 @@ function main(): void {
   if (argv[0] === 'launch') {
     // The agent's own arguments follow: none of them is this command's.
     try {
-      process.exitCode = runLaunch(argv.slice(1), CLI)
+      process.exitCode = runLaunch(argv.slice(1), CLI, ADAPTERS)
     } catch (err) {
       fail(err, false)
     }
@@ -76,7 +78,7 @@ function main(): void {
           return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim())
         },
       }
-      const done = args.undo ? undoSetup(process.env, io, runner()) : setup(process.env, io, runner())
+      const done = args.undo ? undoSetup(process.env, io, runner()) : setup(process.env, io, runner(), ADAPTERS)
       done.then(
         () => rl?.close(),
         (err: unknown) => {
@@ -97,7 +99,7 @@ function main(): void {
       watch(argv)
       return
     }
-    const out = run(argv)
+    const out = run(argv, runner(), ADAPTERS)
     if (!quiet) {
       if (out !== '') process.stdout.write(`${out}\n`)
     } else if (!SILENT.has(out)) tell(out, 2000)

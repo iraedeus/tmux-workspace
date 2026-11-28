@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
+import { ADAPTERS } from '../adapters/index.ts'
 import { ROOT } from '../src/kit.ts'
 import { setup, undoSetup } from '../src/setup.ts'
 import type { SetupIo } from '../src/setup.ts'
@@ -54,7 +55,7 @@ const noServer = () => {
 test('yes to all: the command on PATH, the bind line in tmux.conf, the adapters of the agents found', async () => {
   const h = home()
   const answers = io(true)
-  await setup(h.env, answers, noServer)
+  await setup(h.env, answers, noServer, ADAPTERS)
   assert.equal(readlinkSync(h.link), CLI)
   assert.match(readFileSync(h.tmuxConf, 'utf8'), new RegExp(`^set -g mouse on\\n[\\s\\S]*run-shell "${CLI} bind"\\n$`))
   const codex = JSON.parse(readFileSync(h.codexHooks, 'utf8')) as { hooks: Record<string, unknown[]> }
@@ -73,10 +74,10 @@ test('yes to all: the command on PATH, the bind line in tmux.conf, the adapters 
 
 test('again: nothing is done twice, nothing is asked that is done', async () => {
   const h = home()
-  await setup(h.env, io(true), noServer)
+  await setup(h.env, io(true), noServer, ADAPTERS)
   const before = [readFileSync(h.tmuxConf, 'utf8'), readFileSync(h.codexHooks, 'utf8'), readFileSync(h.agyHooks, 'utf8')]
   const again = io(true)
-  await setup(h.env, again, noServer)
+  await setup(h.env, again, noServer, ADAPTERS)
   assert.deepEqual([readFileSync(h.tmuxConf, 'utf8'), readFileSync(h.codexHooks, 'utf8'), readFileSync(h.agyHooks, 'utf8')], before)
   assert.deepEqual(again.asked, [])
 })
@@ -86,7 +87,7 @@ test('undo puts every file back byte for byte, and takes the link and its own re
   const conf = readFileSync(h.tmuxConf, 'utf8')
   const zshrc = readFileSync(join(h.env.HOME ?? '', '.zshrc'), 'utf8')
   const codex = readFileSync(h.codexHooks, 'utf8')
-  await setup(h.env, io(true), noServer)
+  await setup(h.env, io(true), noServer, ADAPTERS)
   const said = io(true)
   await undoSetup(h.env, said, noServer)
   assert.equal(readFileSync(h.tmuxConf, 'utf8'), conf)
@@ -101,7 +102,7 @@ test('undo puts every file back byte for byte, and takes the link and its own re
 
 test('a file changed since: undo takes out only its own part, and says so', async () => {
   const h = home()
-  await setup(h.env, io(true), noServer)
+  await setup(h.env, io(true), noServer, ADAPTERS)
   writeFileSync(h.tmuxConf, `${readFileSync(h.tmuxConf, 'utf8')}set -g status off\n`)
   const said = io(true)
   await undoSetup(h.env, said, noServer)
@@ -112,7 +113,7 @@ test('a file changed since: undo takes out only its own part, and says so', asyn
 test('no to all: nothing changes', async () => {
   const h = home()
   const conf = readFileSync(h.tmuxConf, 'utf8')
-  await setup(h.env, io(false), noServer)
+  await setup(h.env, io(false), noServer, ADAPTERS)
   assert.equal(existsSync(h.link), false)
   assert.equal(readFileSync(h.tmuxConf, 'utf8'), conf)
   assert.equal(existsSync(h.agyHooks), false)
@@ -123,7 +124,7 @@ test('a file of its own where the link would go is left alone', async () => {
   mkdirSync(join(h.env.HOME ?? '', '.local', 'bin'), { recursive: true })
   writeFileSync(h.link, '#!/bin/sh\necho mine\n')
   const said = io(true)
-  await setup(h.env, said, noServer)
+  await setup(h.env, said, noServer, ADAPTERS)
   assert.equal(lstatSync(h.link).isSymbolicLink(), false)
   assert.match(said.said.join('\n'), /left alone/)
 })
@@ -131,7 +132,7 @@ test('a file of its own where the link would go is left alone', async () => {
 test('no tmux.conf: it goes where tmux looks first, the XDG one', async () => {
   const h = home()
   rmSync(h.tmuxConf)
-  await setup(h.env, io(true), noServer)
+  await setup(h.env, io(true), noServer, ADAPTERS)
   const xdg = join(h.env.XDG_CONFIG_HOME ?? '', 'tmux', 'tmux.conf')
   assert.match(readFileSync(xdg, 'utf8'), /run-shell .* bind/)
   await undoSetup(h.env, io(true), noServer)
@@ -150,7 +151,7 @@ test('install.sh from the clone sets up with --yes, and --undo takes it away', (
 
 test('the functions in shell.sh hand the agent to launch, in zsh and in bash: a plain subcommand runs as it is', async () => {
   const h = home()
-  await setup(h.env, io(true), noServer)
+  await setup(h.env, io(true), noServer, ADAPTERS)
   const shell = join(h.env.XDG_CONFIG_HOME ?? '', 'tmux-workspace', 'shell.sh')
   for (const sh of ['zsh', 'bash']) {
     // The function, not the agent on PATH, takes the name: it hands codex to launch, which runs exec as it is.
@@ -163,6 +164,6 @@ test('the functions in shell.sh hand the agent to launch, in zsh and in bash: a 
 test('a shell it does not know gets no rc line, and says so', async () => {
   const h = home()
   const said = io(true)
-  await setup({ ...h.env, SHELL: '/usr/bin/fish' }, said, noServer)
+  await setup({ ...h.env, SHELL: '/usr/bin/fish' }, said, noServer, ADAPTERS)
   assert.match(said.said.join('\n'), /fish: add .*shell\.sh.* yourself/)
 })

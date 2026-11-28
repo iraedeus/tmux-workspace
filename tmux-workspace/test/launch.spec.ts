@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { ADAPTERS } from '../adapters/index.ts'
 import { launchPlan } from '../src/launch.ts'
 import { SOCKET, serverArgs, TMUX_CONF } from '../src/tmux.ts'
 
@@ -30,7 +31,7 @@ const term = { inTmux: false, isTty: true, cwd: '/w', pid: 42, cli: CLI }
 
 test('from a terminal, an agent it knows goes into a new session on the workspace\'s server, with its tmux config', () => {
   assert.equal(SOCKET, 'tmux-workspace')
-  assert.deepEqual(launchPlan('codex', ['fix the tests'], term, {}), {
+  assert.deepEqual(launchPlan('codex', ['fix the tests'], term, {}, ADAPTERS), {
     kind: 'tmux',
     argv: ['tmux', ...serverArgs({}), 'new-session', '-s', 'codex-42', '-c', '/w', '-e', 'CLAUDE_CODE_TMUX_TRUECOLOR=1', '--', 'codex', 'fix the tests'],
   })
@@ -40,12 +41,12 @@ test('from a terminal, an agent it knows goes into a new session on the workspac
 })
 
 test('inside tmux, or with no terminal, it runs as it is', () => {
-  assert.deepEqual(launchPlan('codex', [], { ...term, inTmux: true }, {}), { kind: 'plain', argv: ['codex'] })
-  assert.deepEqual(launchPlan('claude', ['hi'], { ...term, isTty: false }, {}), { kind: 'plain', argv: ['claude', 'hi'] })
+  assert.deepEqual(launchPlan('codex', [], { ...term, inTmux: true }, {}, ADAPTERS), { kind: 'plain', argv: ['codex'] })
+  assert.deepEqual(launchPlan('claude', ['hi'], { ...term, isTty: false }, {}, ADAPTERS), { kind: 'plain', argv: ['claude', 'hi'] })
 })
 
 test('a subcommand that is no session runs as it is, each agent its own', () => {
-  const plain = (agent: string, args: string[]) => launchPlan(agent, args, term, {}).kind
+  const plain = (agent: string, args: string[]) => launchPlan(agent, args, term, {}, ADAPTERS).kind
   assert.equal(plain('codex', ['exec', 'hi']), 'plain')
   assert.equal(plain('codex', ['login']), 'plain')
   assert.equal(plain('codex', ['mcp', 'list']), 'plain')
@@ -62,7 +63,7 @@ test('a subcommand that is no session runs as it is, each agent its own', () => 
 })
 
 test('an agent with no adapter goes through run, which follows it and starts the session itself', () => {
-  assert.deepEqual(launchPlan('aider', ['--model', 'sonnet'], term, {}), { kind: 'run', argv: [CLI, 'run', '--agent', 'aider', '--', 'aider', '--model', 'sonnet'] })
+  assert.deepEqual(launchPlan('aider', ['--model', 'sonnet'], term, {}, ADAPTERS), { kind: 'run', argv: [CLI, 'run', '--agent', 'aider', '--', 'aider', '--model', 'sonnet'] })
 })
 
 test('launch from a terminal starts the agent in a session on the server; a plain subcommand prints straight back', () => {

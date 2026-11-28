@@ -23,8 +23,6 @@ const ADAPTER_MAY_USE: Readonly<Record<string, readonly string[] | undefined>> =
  * fails, and so does one listed that is gone.
  */
 const KNOWN: readonly string[] = [
-  'src/cli.ts imports adapters/antigravity/install.ts',
-  'src/cli.ts imports adapters/codex/install.ts',
   'src/doctor.ts imports adapters/antigravity/antigravity.ts',
   'src/doctor.ts imports adapters/antigravity/install.ts',
   'src/doctor.ts imports adapters/codex/codex.ts',

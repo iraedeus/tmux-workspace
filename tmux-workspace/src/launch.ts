@@ -6,22 +6,8 @@
 
 import { spawnSync } from 'node:child_process'
 
+import type { Adapter } from './kit.ts'
 import { serverArgs } from './tmux.ts'
-
-/** The agents with an adapter of their own, and which of their command lines are no session. */
-const AGENTS: Readonly<Record<string, (args: readonly string[]) => boolean>> = {
-  claude: args => args.includes('-p') || args.includes('--print') || ['mcp', 'config', 'doctor', 'update', 'install', 'plugin', 'migrate-installer', 'setup-token', '--version', '-v', '--help', '-h'].includes(args[0] ?? ''),
-  codex: args =>
-    [
-      'agents', 'exec', 'e', 'review', 'login', 'logout', 'mcp', 'mcp-server', 'plugin', 'app-server', 'remote-control', 'completion', 'update', 'doctor',
-      'sandbox', 'debug', 'apply', 'a', 'archive', 'delete', 'unarchive', 'migrate-rollouts', 'migrate-nfs-db', 'cloud', 'exec-server', 'features', 'help',
-      '--help', '-h', '--version', '-V',
-    ].includes(args[0] ?? ''),
-  agy: args => args.includes('-p') || args.includes('--print') || ['acp', 'mcp', 'plugin', 'plugins', 'remote-control', 'mic-serve', 'help', '--help', '-h', '--version'].includes(args[0] ?? ''),
-}
-
-/** The agents launch knows: the ones whose adapters follow them. */
-export const KNOWN_AGENTS = Object.keys(AGENTS)
 
 export type LaunchContext = { inTmux: boolean; isTty: boolean; cwd: string; pid: number; cli: string }
 
@@ -32,10 +18,10 @@ export type LaunchPlan = { kind: 'plain' | 'tmux' | 'run'; argv: string[] }
  * new session on the workspace's server, or, for an agent with no adapter,
  * hands it to `run` (which starts the session and follows the agent itself).
  */
-export function launchPlan(agent: string, args: readonly string[], c: LaunchContext, env: NodeJS.ProcessEnv): LaunchPlan {
-  const isPlain = AGENTS[agent]
-  if (c.inTmux || !c.isTty || isPlain?.(args) === true) return { kind: 'plain', argv: [agent, ...args] }
-  if (isPlain === undefined) return { kind: 'run', argv: [c.cli, 'run', '--agent', agent, '--', agent, ...args] }
+export function launchPlan(agent: string, args: readonly string[], c: LaunchContext, env: NodeJS.ProcessEnv, adapters: readonly Adapter[]): LaunchPlan {
+  const known = adapters.find(a => a.command === agent)
+  if (c.inTmux || !c.isTty || known?.isNoSession(args) === true) return { kind: 'plain', argv: [agent, ...args] }
+  if (known === undefined) return { kind: 'run', argv: [c.cli, 'run', '--agent', agent, '--', agent, ...args] }
   return {
     kind: 'tmux',
     argv: ['tmux', ...serverArgs(env), 'new-session', '-s', `${agent}-${c.pid}`, '-c', c.cwd, '-e', 'CLAUDE_CODE_TMUX_TRUECOLOR=1', '--', agent, ...args],
@@ -43,10 +29,10 @@ export function launchPlan(agent: string, args: readonly string[], c: LaunchCont
 }
 
 /** Runs `tmux-workspace launch <agent> [args…]` from this process; answers the exit code. */
-export function runLaunch(argv: readonly string[], cli: string, env: NodeJS.ProcessEnv = process.env): number {
+export function runLaunch(argv: readonly string[], cli: string, adapters: readonly Adapter[], env: NodeJS.ProcessEnv = process.env): number {
   const [agent, ...args] = argv
-  if (agent === undefined || agent === '') throw new Error(`launch needs an agent: tmux-workspace launch ${KNOWN_AGENTS.join('|')}|<command> [args…]`)
-  const plan = launchPlan(agent, args, { inTmux: Boolean(env.TMUX), isTty: process.stdin.isTTY === true && process.stdout.isTTY === true, cwd: process.cwd(), pid: process.pid, cli }, env)
+  if (agent === undefined || agent === '') throw new Error(`launch needs an agent: tmux-workspace launch ${[...adapters.map(a => a.command), '<command>'].join('|')} [args…]`)
+  const plan = launchPlan(agent, args, { inTmux: Boolean(env.TMUX), isTty: process.stdin.isTTY === true && process.stdout.isTTY === true, cwd: process.cwd(), pid: process.pid, cli }, env, adapters)
   const [file = '', ...rest] = plan.argv
   const res = spawnSync(file, rest, { stdio: 'inherit', env })
   if (res.error !== undefined) throw new Error(`${file}: ${res.error.message}`)

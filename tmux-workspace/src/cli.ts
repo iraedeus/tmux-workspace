@@ -5,17 +5,16 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { canonicalEvent, CLAUDE_PLUGIN, isEventName, userConfigPath } from './config.ts'
+import { canonicalEvent, isEventName, userConfigPath } from './config.ts'
 import type { Config } from './config.ts'
 import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
 import { CLI, ROOT, shellQuote, stateDir, version, WorkspaceError } from './kit.ts'
+import type { Adapter } from './kit.ts'
 import { appendRecord, EVENTS_VERSION, eventsPath, watchEvents } from './events.ts'
 import type { EventRecord } from './events.ts'
 import { loadConfig } from './load.ts'
 import { addPlugin, registryPath, removePlugin } from './registry.ts'
 import { spawn, spawnDone } from './spawn.ts'
-import { installAntigravity, removeAntigravity } from '../adapters/antigravity/install.ts'
-import { installCodex, removeCodex } from '../adapters/codex/install.ts'
 import { withLock } from './lock.ts'
 import {
   adapt,
@@ -50,7 +49,10 @@ import type { Context, SavedBlock } from './workspace.ts'
 import { runner } from './tmux.ts'
 import type { Tmux } from './tmux.ts'
 
-const USAGE = `usage: tmux-workspace <command> [options]
+/** The help, with the adapters `adapter install` puts in their agents' config. */
+function usage(adapters: readonly Adapter[] = []): string {
+  const installed = adapters.filter(a => a.install !== undefined)
+  return `usage: tmux-workspace <command> [options]
 
   show <block>        show a block where the config puts it
   hide <block>        hide it
@@ -86,10 +88,9 @@ const USAGE = `usage: tmux-workspace <command> [options]
                       it replaces the old one
   plugin remove <name>
   plugin list         the plugins, where each came from, what was left out
-  adapter install|remove codex|antigravity
+  adapter install|remove ${installed.map(a => a.name).join('|') || '<adapter>'}
                       add an adapter's hooks to its agent's hooks.json, or
-                      take them out (Codex: $CODEX_HOME, default ~/.codex;
-                      Antigravity: ~/.gemini/config)
+                      take them out${installsTo(installed)}
   attach              mark this pane as the agent's, bind, and bring back
                       the project's last layout (or the start layout)
   detach              remember the project's layout, hide the blocks
@@ -125,6 +126,14 @@ options:
   --client NAME       the tmux client to open the menu on
   --at centre|pane    the menu in the middle, or at the pane's top left
   --quiet             answer on the tmux status line (the menu uses it)`
+}
+
+/** Where each adapter installs to, for the help: " (Codex: …;", then a line each, the last closing ")". */
+function installsTo(adapters: readonly Adapter[]): string {
+  const places = adapters.flatMap(a => (a.installsTo === undefined ? [] : [a.installsTo]))
+  if (places.length === 0) return ''
+  return ` (${places.join(`;\n${' '.repeat(22)}`)})`
+}
 
 /** What `init` writes: a short config of examples, over the default one. */
 const INIT_CONFIG = join(ROOT, 'config.init.toml')
@@ -239,19 +248,24 @@ function layoutFile(name: string): string {
   return join(stateDir(), 'layouts', `${name}.json`)
 }
 
-/** `adapter install|remove <name>`: an adapter that is installed into its agent's own config. */
-function adapterCommand(rest: readonly string[]): string {
+/** `adapter install|remove <name>`: an adapter installed into its agent's own config, or what to do for one the agent installs. */
+function adapterCommand(rest: readonly string[], adapters: readonly Adapter[], env: NodeJS.ProcessEnv = process.env): string {
   const [verb, name] = rest
-  if (name === 'claude-code') return `Claude Code's adapter is this plugin's mod: /plugin install ${CLAUDE_PLUGIN} in Claude Code`
-  const adapters: Record<string, { install: () => string; remove: () => string }> = {
-    codex: { install: () => installCodex(), remove: () => removeCodex() },
-    antigravity: { install: () => installAntigravity(), remove: () => removeAntigravity() },
+  const adapter = adapters.find(a => a.name === name)
+  if (adapter?.installHint !== undefined) return adapter.installHint
+  if (adapter?.install === undefined || adapter.remove === undefined) {
+    const names = adapters.filter(a => a.install !== undefined).map(a => a.name)
+    throw new WorkspaceError(`adapter takes install or remove and an adapter: ${names.join(', ')} (not "${name ?? ''}")`)
   }
-  const adapter = adapters[name ?? '']
-  if (adapter === undefined) throw new WorkspaceError(`adapter takes install or remove and an adapter: codex, antigravity (not "${name ?? ''}")`)
-  if (verb === 'install') return adapter.install()
-  if (verb === 'remove') return adapter.remove()
+  if (verb === 'install') return adapter.install(env)
+  if (verb === 'remove') return adapter.remove(env)
   throw new WorkspaceError(`adapter takes install or remove, not "${verb ?? ''}"`)
+}
+
+/** The adapters a command needs: the ones handed over, or a failure that says so. */
+function needs(adapters: readonly Adapter[] | undefined, command: string): readonly Adapter[] {
+  if (adapters === undefined) throw new WorkspaceError(`${command} needs the adapters: run it as the tmux-workspace command`)
+  return adapters
 }
 
 /** The events file of the tmux server `t` talks to. */
@@ -352,12 +366,16 @@ function pluginCommand(rest: readonly string[], t: Tmux): string {
   throw new WorkspaceError(`plugin takes add, remove or list, not "${verb ?? ''}"`)
 }
 
-/** Runs one command; answers what to print. */
-export function run(argv: readonly string[], t: Tmux = runner()): string {
+/**
+ * Runs one command; answers what to print. `adapters`: the list the entry
+ * point hands over (cli/main.ts), for the commands that need it; without it
+ * they fail rather than find no adapter.
+ */
+export function run(argv: readonly string[], t: Tmux = runner(), adapters?: readonly Adapter[]): string {
   const args = parseArgs(argv)
   const { command, rest } = args
-  if (command === '' || command === 'help') return USAGE
-  if (command === 'adapter') return adapterCommand(rest)
+  if (command === '' || command === 'help') return usage(adapters)
+  if (command === 'adapter') return adapterCommand(rest, needs(adapters, 'adapter'))
   if (command === 'plugin') return pluginCommand(rest, t)
   if (command === 'spawn') {
     const branch = rest[0]
@@ -541,6 +559,6 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
       // Long-lived: main runs it (agentRun.ts), not this one-shot dispatch.
       throw new WorkspaceError('run is started from the command line: tmux-workspace run -- <command>')
     default:
-      throw new WorkspaceError(`unknown command "${command}"\n\n${USAGE}`)
+      throw new WorkspaceError(`unknown command "${command}"\n\n${usage(adapters)}`)
   }
 }

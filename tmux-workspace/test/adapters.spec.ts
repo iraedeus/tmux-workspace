@@ -11,6 +11,7 @@ import { antigravity } from '../adapters/antigravity/adapter.ts'
 import { claudeCode } from '../adapters/claude-code/adapter.ts'
 import { codex } from '../adapters/codex/adapter.ts'
 import { ADAPTERS } from '../adapters/index.ts'
+import { run } from '../src/cli.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ws-adapters-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -103,4 +104,19 @@ test("setup's step: the file, whether it is in, and the file without the adapter
     assert.deepEqual(JSON.parse(a.setup?.takeOut(path) ?? ''), theirs)
     assert.match(readFileSync(path, 'utf8'), /tmux-workspace|adapters/)
   }
+})
+
+test('adapter install|remove takes the adapter from the list; without the list it fails, and says why', () => {
+  const t = () => ''
+  assert.throws(() => run(['adapter', 'install', 'codex'], t), /adapter needs the adapters/)
+  assert.match(run(['adapter', 'install', 'claude-code'], t, ADAPTERS), /^Claude Code's adapter is this plugin's mod: \/plugin install tmux-workspace@tmux-workspace/)
+  assert.throws(() => run(['adapter', 'install', 'aider'], t, ADAPTERS), /an adapter: codex, antigravity \(not "aider"\)/)
+  assert.throws(() => run(['adapter', 'frob', 'codex'], t, ADAPTERS), /install or remove, not "frob"/)
+  assert.equal(run(['adapter', 'remove', 'codex'], t, [{ ...codex, remove: () => 'taken out' }]), 'taken out')
+})
+
+test('the help names the adapters adapter install puts in place; without the list, a placeholder', () => {
+  const t = () => ''
+  assert.match(run(['help'], t, ADAPTERS), /adapter install\|remove codex\|antigravity\n.*\n {22}take them out \(Codex: \$CODEX_HOME, default ~\/\.codex;\n {22}Antigravity: ~\/\.gemini\/config\)\n/)
+  assert.match(run(['help'], t), /adapter install\|remove <adapter>\n.*\n {22}take them out\n/)
 })
