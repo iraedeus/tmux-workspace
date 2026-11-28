@@ -9,6 +9,13 @@ import { spawnSync } from 'node:child_process'
 import type { Adapter } from './kit.ts'
 import { serverArgs } from './tmux.ts'
 
+/** tmux's -e for every adapter's session environment, each name once. */
+function sessionEnv(adapters: readonly Adapter[]): string[] {
+  const all = new Map<string, string>()
+  for (const a of adapters) for (const [k, v] of Object.entries(a.sessionEnv ?? {})) all.set(k, v)
+  return [...all].flatMap(([k, v]) => ['-e', `${k}=${v}`])
+}
+
 export type LaunchContext = { inTmux: boolean; isTty: boolean; cwd: string; pid: number; cli: string }
 
 export type LaunchPlan = { kind: 'plain' | 'tmux' | 'run'; argv: string[] }
@@ -24,7 +31,7 @@ export function launchPlan(agent: string, args: readonly string[], c: LaunchCont
   if (known === undefined) return { kind: 'run', argv: [c.cli, 'run', '--agent', agent, '--', agent, ...args] }
   return {
     kind: 'tmux',
-    argv: ['tmux', ...serverArgs(env), 'new-session', '-s', `${agent}-${c.pid}`, '-c', c.cwd, '-e', 'CLAUDE_CODE_TMUX_TRUECOLOR=1', '--', agent, ...args],
+    argv: ['tmux', ...serverArgs(env), 'new-session', '-s', `${agent}-${c.pid}`, '-c', c.cwd, ...sessionEnv(adapters), '--', agent, ...args],
   }
 }
 

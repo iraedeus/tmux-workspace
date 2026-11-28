@@ -72,6 +72,12 @@ export type Adapter<Facts = unknown> = {
   remove?(env: NodeJS.ProcessEnv): string
   /** For an adapter the agent installs itself: what `adapter install|remove` says to do instead. */
   installHint?: string
+  /**
+   * The tmux session environment the agent needs, set in every session launch
+   * starts: a session may get another agent's window (spawn opens its
+   * windows in the pane's session).
+   */
+  sessionEnv?: Readonly<Record<string, string>>
   /** For `tmux-workspace help`: where `adapter install` writes, as "Codex: $CODEX_HOME, default ~/.codex". */
   installsTo?: string
   /** Setup's step for it, when it has one: the file `install` changes. */

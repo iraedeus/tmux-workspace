@@ -382,12 +382,15 @@ export function run(argv: readonly string[], t: Tmux = runner(), adapters?: read
     if (branch === undefined) throw new WorkspaceError('spawn needs a branch: tmux-workspace spawn <branch> [--agent NAME] [-- command]')
     const pane = args.pane ?? t(['display-message', '-p', '#{pane_id}']).trim()
     if (args.done) return spawnDone(t, { branch, pane })
-    return spawn(t, { branch, pane, cli: CLI, ...(args.agent === undefined ? {} : { agent: args.agent }), ...(args.agentCommand === undefined ? {} : { command: args.agentCommand }) })
+    return spawn(t, { branch, pane, cli: CLI, adapters: needs(adapters, 'spawn'), ...(args.agent === undefined ? {} : { agent: args.agent }), ...(args.agentCommand === undefined ? {} : { command: args.agentCommand }) })
   }
   // Before the config: a plugin finds the file even while the config is broken.
   if (command === 'watch' && args.path) return serverEvents(t)
   if (command === 'version') return `tmux-workspace ${version()} (${ROOT})`
-  if (command === 'doctor') return renderDoctor(diagnose(gatherFacts(process.env, t))).text
+  if (command === 'doctor') {
+    const list = needs(adapters, 'doctor')
+    return renderDoctor(diagnose(gatherFacts(process.env, t, list), list)).text
+  }
   if (command === 'init') {
     const to = userConfigPath()
     if (existsSync(to)) return `${to} is there already: nothing written`

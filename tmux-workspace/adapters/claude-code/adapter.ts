@@ -27,6 +27,8 @@ export const claudeCode: Adapter<ClaudeFacts> = {
   command: 'claude',
   isPresent: env => onPath('claude', env),
   isNoSession: args => args.includes('-p') || args.includes('--print') || NO_SESSION.includes(args[0] ?? ''),
+  // Claude Code draws in 256 colours inside tmux unless told it has true colour.
+  sessionEnv: { CLAUDE_CODE_TMUX_TRUECOLOR: '1' },
   installHint: `Claude Code's adapter is this plugin's mod: /plugin install ${CLAUDE_PLUGIN} in Claude Code`,
   doctor: {
     gather: env => {

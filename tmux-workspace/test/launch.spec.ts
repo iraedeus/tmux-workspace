@@ -35,6 +35,8 @@ test('from a terminal, an agent it knows goes into a new session on the workspac
     kind: 'tmux',
     argv: ['tmux', ...serverArgs({}), 'new-session', '-s', 'codex-42', '-c', '/w', '-e', 'CLAUDE_CODE_TMUX_TRUECOLOR=1', '--', 'codex', 'fix the tests'],
   })
+  // The session's environment is every adapter's: another agent may get a window in it.
+  assert.deepEqual(launchPlan('codex', [], term, {}, ADAPTERS.filter(x => x.name === 'codex')).argv.slice(-5), ['codex-42', '-c', '/w', '--', 'codex'])
   assert.deepEqual(serverArgs({}), ['-L', 'tmux-workspace', '-f', TMUX_CONF])
   assert.deepEqual(serverArgs({ TMUX_WORKSPACE_SOCKET: 'other' }).slice(0, 2), ['-L', 'other'])
   assert.match(readFileSync(TMUX_CONF, 'utf8'), /set -g status off/)

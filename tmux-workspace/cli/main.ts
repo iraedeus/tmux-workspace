@@ -78,7 +78,7 @@ function main(): void {
           return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim())
         },
       }
-      const done = args.undo ? undoSetup(process.env, io, runner()) : setup(process.env, io, runner(), ADAPTERS)
+      const done = args.undo ? undoSetup(process.env, io, runner(), ADAPTERS) : setup(process.env, io, runner(), ADAPTERS)
       done.then(
         () => rl?.close(),
         (err: unknown) => {
@@ -89,7 +89,7 @@ function main(): void {
       return
     }
     if (parseArgs(argv).command === 'doctor') {
-      const { text, failed } = renderDoctor(diagnose(gatherFacts(process.env, runner())))
+      const { text, failed } = renderDoctor(diagnose(gatherFacts(process.env, runner(), ADAPTERS), ADAPTERS))
       process.stdout.write(`${text}\n`)
       if (failed) process.exitCode = 1
       return

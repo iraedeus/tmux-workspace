@@ -17,23 +17,6 @@ const ADAPTER_MAY_USE: Readonly<Record<string, readonly string[] | undefined>> =
   'src/tmux.ts': undefined,
 }
 
-/**
- * The breaches there are while stage 03 moves things apart: each step strikes
- * out the ones it mends, and none is left at its end. A breach not listed
- * fails, and so does one listed that is gone.
- */
-const KNOWN: readonly string[] = [
-  'src/doctor.ts imports adapters/antigravity/antigravity.ts',
-  'src/doctor.ts imports adapters/antigravity/install.ts',
-  'src/doctor.ts imports adapters/codex/codex.ts',
-  'src/doctor.ts imports adapters/codex/install.ts',
-  'src/doctor.ts imports adapters/lib/hookDoctor.ts',
-  'src/setup.ts imports adapters/antigravity/antigravity.ts',
-  'src/setup.ts imports adapters/antigravity/install.ts',
-  'src/setup.ts imports adapters/codex/codex.ts',
-  'src/setup.ts imports adapters/codex/install.ts',
-]
-
 /** The .ts files under `dir`, as paths from ROOT. */
 function sources(dir: string): string[] {
   const out: string[] = []
@@ -94,7 +77,7 @@ function breaches(): string[] {
 }
 
 test('the core imports no adapter; an adapter takes from the core only run, kit.ts and tmux.ts', () => {
-  assert.deepEqual(breaches(), [...KNOWN].sort())
+  assert.deepEqual(breaches(), [])
 })
 
 test('the import reader sees named, type, renamed, multiline and dynamic imports', () => {

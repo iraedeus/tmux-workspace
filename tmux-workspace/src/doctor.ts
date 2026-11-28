@@ -1,35 +1,20 @@
 // `tmux-workspace doctor`: what works and what does not, and what to do about
 // each. gatherFacts reads the machine (tmux, Node, the server, the config, the
-// plugins, the agents' hooks and hook logs); diagnose, pure, makes the lines.
+// plugins, and each adapter what it looks at); diagnose, pure, makes the
+// lines, each adapter its own.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 
-import { ourCommands as agyCommands } from '../adapters/antigravity/antigravity.ts'
-import { hooksPath as agyHooksPath, readHooks as readAgyHooks } from '../adapters/antigravity/install.ts'
-import { ourCommands as codexCommands } from '../adapters/codex/codex.ts'
-import { hooksPath as codexHooksPath, readHooks as readCodexHooks } from '../adapters/codex/install.ts'
-import { agentLine, gatherAgentFacts } from '../adapters/lib/hookDoctor.ts'
-import type { AgentFacts } from '../adapters/lib/hookDoctor.ts'
-import { CLAUDE_PLUGIN } from './config.ts'
-import { CLI, ROOT, version } from './kit.ts'
+import { CLI, version } from './kit.ts'
+import type { Adapter, DoctorLine } from './kit.ts'
 import { loadConfig } from './load.ts'
 import { isSupported } from './tmux.ts'
 import type { Tmux } from './tmux.ts'
 
-export type Mark = 'ok' | 'warn' | 'fail'
-
-/** One line of the report: how it stands, what, and what to do when it is not ok. */
-export type Line = { mark: Mark; text: string; fix?: string }
-
 export type Facts = {
   version: string
-  /** This copy's command, and its adapters' hooks. */
+  /** This copy's command. */
   cli: string
-  codexHook: string
-  agyHook: string
   /** `tmux -V`, or null when there is no tmux. */
   tmux: string | null
   node: string
@@ -37,26 +22,21 @@ export type Facts = {
   server: { socket: string; boundCli: string } | null
   config: { path: string; blocks: string[]; warnings: string[] } | { error: string }
   plugins: { name: string; version?: string; source: string; root: string }[]
-  /** Claude Code on PATH, and the tmux-workspace plugin's version when installed. */
-  /** `installed`: the version Claude Code has, `id` the plugin as it has it (`tmux-workspace@<marketplace>`). */
-  claude: { onPath: boolean; installed?: string; id?: string }
-  codex: AgentFacts
-  agy: AgentFacts
+  /** What each adapter found, by its name (its doctor.gather's). */
+  agents: Record<string, unknown>
 }
 
-function quiet(cmd: string, args: string[], env: NodeJS.ProcessEnv): string | null {
+/** tmux's version line, or null when there is no tmux. */
+function tmuxVersion(env: NodeJS.ProcessEnv): string | null {
   try {
-    return execFileSync(cmd, args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    return execFileSync('tmux', ['-V'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
   } catch {
     return null
   }
 }
 
-const onPath = (name: string, env: NodeJS.ProcessEnv) => (quiet('sh', ['-c', `command -v ${name}`], env) ?? '') !== ''
-
 /** What doctor looks at, read from the machine; `t` talks to the tmux server. */
-export function gatherFacts(env: NodeJS.ProcessEnv, t: Tmux): Facts {
-  const home = env.HOME || homedir()
+export function gatherFacts(env: NodeJS.ProcessEnv, t: Tmux, adapters: readonly Adapter[]): Facts {
   let server: Facts['server'] = null
   try {
     const socket = t(['display-message', '-p', '#{socket_path}']).trim()
@@ -79,30 +59,15 @@ export function gatherFacts(env: NodeJS.ProcessEnv, t: Tmux): Facts {
   } catch (err) {
     config = { error: err instanceof Error ? err.message : String(err) }
   }
-  let installed: string | undefined
-  let id: string | undefined
-  try {
-    const doc = JSON.parse(readFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), 'utf8')) as { plugins?: Record<string, { version?: string }[]> }
-    // From whichever marketplace it came: the one this repository is, a fork's, an older name.
-    const found = Object.entries(doc.plugins ?? {}).find(([key]) => key.startsWith('tmux-workspace@'))
-    installed = found?.[1]?.[0]?.version
-    if (installed !== undefined) id = found?.[0]
-  } catch {
-    // Not installed in Claude Code.
-  }
   return {
     version: version(),
     cli: CLI,
-    codexHook: join(ROOT, 'adapters', 'codex', 'hook'),
-    agyHook: join(ROOT, 'adapters', 'antigravity', 'hook'),
-    tmux: quiet('tmux', ['-V'], env),
+    tmux: tmuxVersion(env),
     node: process.versions.node,
     server,
     config,
     plugins,
-    claude: { onPath: onPath('claude', env), ...(installed === undefined ? {} : { installed }), ...(id === undefined ? {} : { id }) },
-    codex: gatherAgentFacts(env, 'codex', onPath('codex', env) || existsSync(env.CODEX_HOME || join(home, '.codex')), codexHooksPath(env), () => codexCommands(readCodexHooks(codexHooksPath(env)))),
-    agy: gatherAgentFacts(env, 'antigravity', onPath('agy', env) || existsSync(join(home, '.gemini')), agyHooksPath(env), () => agyCommands(readAgyHooks(agyHooksPath(env)))),
+    agents: Object.fromEntries(adapters.map(a => [a.name, a.doctor.gather(env)])),
   }
 }
 
@@ -112,8 +77,8 @@ function isNodeOk(v: string): boolean {
   return major > 22 || (major === 22 && minor >= 6)
 }
 
-export function diagnose(f: Facts): Line[] {
-  const out: Line[] = []
+export function diagnose(f: Facts, adapters: readonly Adapter[]): DoctorLine[] {
+  const out: DoctorLine[] = []
   if (f.tmux === null) out.push({ mark: 'fail', text: 'tmux: not found', fix: 'install tmux 3.8 or newer' })
   else if (!isSupported(f.tmux)) out.push({ mark: 'fail', text: `${f.tmux}: the workspace needs 3.8 or newer`, fix: 'install tmux 3.8 or newer, then restart the tmux server' })
   else out.push({ mark: 'ok', text: f.tmux })
@@ -133,28 +98,14 @@ export function diagnose(f: Facts): Line[] {
   if (f.plugins.length === 0) out.push({ mark: 'warn', text: 'no plugins: no block comes with tmux-workspace', fix: 'tmux-workspace plugin add <folder>, or install one in Claude Code' })
   for (const p of f.plugins) out.push({ mark: 'ok', text: `plugin ${p.name}${p.version === undefined ? '' : ` ${p.version}`} (${p.source}): ${p.root}` })
 
-  if (f.claude.installed !== undefined && f.claude.installed !== f.version) {
-    out.push({ mark: 'warn', text: `Claude Code: tmux-workspace ${f.claude.installed} installed, this copy is ${f.version}`, fix: `/plugin update ${f.claude.id ?? CLAUDE_PLUGIN}, at a Claude Code prompt` })
-  } else if (f.claude.installed !== undefined) out.push({ mark: 'ok', text: `Claude Code: tmux-workspace ${f.claude.installed} installed` })
-  else if (f.claude.onPath) out.push({ mark: 'warn', text: 'Claude Code: the tmux-workspace plugin is not installed', fix: `/plugin install ${CLAUDE_PLUGIN}, at a Claude Code prompt` })
-  const codex = agentLine(
-    'Codex',
-    'codex',
-    f.codex,
-    f.codexHook,
-    'in Codex, /hooks and trust them; if /hooks does not list them, codex app-server daemon restart (it ends the open sessions)',
-    'send Codex a message: it starts its session, and runs SessionStart, with the first one, not when its window opens',
-  )
-  if (codex !== undefined) out.push(codex)
-  const agy = agentLine('Antigravity', 'antigravity', f.agy, f.agyHook, 'agy lists them with /hooks')
-  if (agy !== undefined) out.push(agy)
+  for (const a of adapters) if (a.name in f.agents) out.push(...a.doctor.lines(f.agents[a.name], { version: f.version, cli: f.cli }))
   return out
 }
 
-const GLYPH: Record<Mark, string> = { ok: '✓', warn: '!', fail: '✗' }
+const GLYPH: Record<DoctorLine['mark'], string> = { ok: '✓', warn: '!', fail: '✗' }
 
 /** The report as text, a line each and its fix under it; failed when a line is ✗. */
-export function renderDoctor(report: readonly Line[]): { text: string; failed: boolean } {
+export function renderDoctor(report: readonly DoctorLine[]): { text: string; failed: boolean } {
   const text = report.map(l => `${GLYPH[l.mark]} ${l.text}${l.fix === undefined ? '' : `\n    ${l.fix}`}`).join('\n')
   return { text, failed: report.some(l => l.mark === 'fail') }
 }

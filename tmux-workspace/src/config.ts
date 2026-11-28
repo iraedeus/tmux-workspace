@@ -374,10 +374,6 @@ export function parseConfig(text: string): Config {
 
 export const DEFAULT_CONFIG = join(ROOT, 'config.default.toml')
 
-/** The marketplace this repository is to Claude Code: tmux-workspace installs as `tmux-workspace@<it>`. */
-export const MARKETPLACE = 'tmux-workspace'
-export const CLAUDE_PLUGIN = `tmux-workspace@${MARKETPLACE}`
-
 /** Where the person's config lives: $TMUX_WORKSPACE_CONFIG, else the XDG place. */
 export function userConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   if (env.TMUX_WORKSPACE_CONFIG) return env.TMUX_WORKSPACE_CONFIG

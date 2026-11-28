@@ -89,7 +89,7 @@ test('undo puts every file back byte for byte, and takes the link and its own re
   const codex = readFileSync(h.codexHooks, 'utf8')
   await setup(h.env, io(true), noServer, ADAPTERS)
   const said = io(true)
-  await undoSetup(h.env, said, noServer)
+  await undoSetup(h.env, said, noServer, ADAPTERS)
   assert.equal(readFileSync(h.tmuxConf, 'utf8'), conf)
   assert.equal(readFileSync(h.codexHooks, 'utf8'), codex)
   assert.equal(readFileSync(join(h.env.HOME ?? '', '.zshrc'), 'utf8'), zshrc)
@@ -105,7 +105,7 @@ test('a file changed since: undo takes out only its own part, and says so', asyn
   await setup(h.env, io(true), noServer, ADAPTERS)
   writeFileSync(h.tmuxConf, `${readFileSync(h.tmuxConf, 'utf8')}set -g status off\n`)
   const said = io(true)
-  await undoSetup(h.env, said, noServer)
+  await undoSetup(h.env, said, noServer, ADAPTERS)
   assert.equal(readFileSync(h.tmuxConf, 'utf8'), 'set -g mouse on\nset -g status off\n')
   assert.match(said.said.join('\n'), /changed since/)
 })
@@ -135,7 +135,7 @@ test('no tmux.conf: it goes where tmux looks first, the XDG one', async () => {
   await setup(h.env, io(true), noServer, ADAPTERS)
   const xdg = join(h.env.XDG_CONFIG_HOME ?? '', 'tmux', 'tmux.conf')
   assert.match(readFileSync(xdg, 'utf8'), /run-shell .* bind/)
-  await undoSetup(h.env, io(true), noServer)
+  await undoSetup(h.env, io(true), noServer, ADAPTERS)
   assert.equal(existsSync(xdg), false)
 })
 
@@ -166,4 +166,34 @@ test('a shell it does not know gets no rc line, and says so', async () => {
   const said = io(true)
   await setup({ ...h.env, SHELL: '/usr/bin/fish' }, said, noServer, ADAPTERS)
   assert.match(said.said.join('\n'), /fish: add .*shell\.sh.* yourself/)
+})
+
+test('a record written before the adapters described themselves still undoes: each file by its adapter, an unknown one left alone', async () => {
+  const h = home()
+  const hook = join(ROOT, 'adapters', 'codex', 'hook')
+  const agyHook = join(ROOT, 'adapters', 'antigravity', 'hook')
+  // As setup.json of tmux-workspace 0.5.0 has it: `what` is codex or antigravity.
+  const theirs = { type: 'command', command: 'notify-send done' }
+  const later = { type: 'command', command: 'added-later' }
+  writeFileSync(h.codexHooks, JSON.stringify({ hooks: { Stop: [{ hooks: [theirs] }, { hooks: [{ type: 'command', command: `'${hook}'`, async: true }] }, { hooks: [later] }] } }))
+  mkdirSync(dirname(h.agyHooks), { recursive: true })
+  writeFileSync(h.agyHooks, JSON.stringify({ mine: { Stop: [theirs] }, 'tmux-workspace': { Stop: [{ type: 'command', command: `'${agyHook}' Stop` }] } }))
+  const other = join(h.env.HOME ?? '', 'other.json')
+  writeFileSync(other, 'changed\n')
+  const record = {
+    version: 1,
+    changes: [
+      { kind: 'file', what: 'codex', path: h.codexHooks, before: 'as it was', after: 'as setup left it' },
+      { kind: 'file', what: 'antigravity', path: h.agyHooks, before: null, after: 'as setup left it' },
+      { kind: 'file', what: 'gemini', path: other, before: null, after: 'as setup left it' },
+    ],
+  }
+  mkdirSync(join(h.env.XDG_STATE_HOME ?? '', 'tmux-workspace'), { recursive: true })
+  writeFileSync(join(h.env.XDG_STATE_HOME ?? '', 'tmux-workspace', 'setup.json'), JSON.stringify(record))
+  const said = io(true)
+  await undoSetup(h.env, said, noServer, ADAPTERS)
+  assert.deepEqual(JSON.parse(readFileSync(h.codexHooks, 'utf8')), { hooks: { Stop: [{ hooks: [theirs] }, { hooks: [later] }] } })
+  assert.deepEqual(JSON.parse(readFileSync(h.agyHooks, 'utf8')), { mine: { Stop: [theirs] } })
+  assert.equal(readFileSync(other, 'utf8'), 'changed\n')
+  assert.match(said.said.join('\n'), /no adapter "gemini" knows its part: left as it is/)
 })
