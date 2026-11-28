@@ -7,7 +7,7 @@ import { after, afterEach, test } from 'node:test'
 import { run } from '../src/cli.ts'
 import { appendRecord, eventsPath, watchEvents } from '../src/events.ts'
 import type { EventRecord } from '../src/events.ts'
-import type { Tmux } from '../src/workspace.ts'
+import type { Tmux } from '../src/tmux.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ws-events-'))
 /** Every watcher a test starts, stopped after it even when it fails. */

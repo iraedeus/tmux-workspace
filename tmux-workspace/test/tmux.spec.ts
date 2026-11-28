@@ -10,11 +10,12 @@ import { promisify } from 'node:util'
 
 import { handle as agyHandle, reply as agyReply } from '../adapters/antigravity/hook.ts'
 import { handle } from '../adapters/codex/hook.ts'
-import { CLI, run, runner } from '../src/cli.ts'
-import { ROOT } from '../src/config.ts'
-import { detachAfter } from '../src/detachAfter.ts'
-import { panes } from '../src/workspace.ts'
-import type { Pane } from '../src/workspace.ts'
+import { detachAfter } from '../adapters/lib/detachAfter.ts'
+import { run } from '../src/cli.ts'
+import { CLI, ROOT } from '../src/kit.ts'
+import { runner } from '../src/tmux.ts'
+import { panes } from '../src/workspace/panes.ts'
+import type { Pane } from '../src/workspace/panes.ts'
 
 const SOCKET = `ws-test-${process.pid}`
 const dir = mkdtempSync(join(tmpdir(), 'tmux-workspace-'))
@@ -289,6 +290,29 @@ test('in a narrow window the strips float, and dock back once it is wide', () =>
   ws('layout', 'focus')
 })
 
+test('in a narrow window a block floats as it shows: by its key, a layout, a saved layout, each to a corner of its own', () => {
+  const where = () => all().filter(p => p.block !== '').map(p => [p.block, p.isFloating]).sort()
+  const corners = () => all().filter(p => p.block !== '').map(p => t(['show-options', '-p', '-v', '-q', '-t', p.id, '@ws-anchor']).trim())
+  ws('layout', 'focus')
+  t(['resize-window', '-t', 'test', '-x', '90', '-y', '40'])
+  ws('toggle', 'side')
+  assert.deepEqual(where(), [['side', true]], 'shown by its key')
+  ws('layout', 'focus')
+  ws('layout', 'both')
+  assert.deepEqual(where(), [['log', true], ['side', true]], 'a layout')
+  assert.equal(new Set(corners()).size, 2, `a corner each: ${corners().join(' ')}`)
+  ws('save', 'narrow-test')
+  ws('layout', 'focus')
+  ws('restore', 'narrow-test')
+  assert.deepEqual(where(), [['log', true], ['side', true]], 'a saved layout')
+  // Saved while narrow, it is the strips' layout: wide, they dock.
+  ws('layout', 'focus')
+  t(['resize-window', '-t', 'test', '-x', '120', '-y', '40'])
+  ws('restore', 'narrow-test')
+  assert.deepEqual(where(), [['log', false], ['side', false]], 'saved narrow, restored wide')
+  ws('layout', 'focus')
+})
+
 test('adapt runs one at a time: resize hooks firing together leave the blocks right', async () => {
   // As a window being dragged narrow and back fires the hook again and again.
   const adapts = (n: number) =>
@@ -389,7 +413,7 @@ test('the Codex hook run by Codex\'s app server, apart from any pane: the TUI in
   await until('the TUI\'s pane marked', () => opt('@ws-main') === '1')
   assert.equal(opt('@ws-var-agent'), 'codex')
   // The line goes in once the call is done, after the pane is marked.
-  const logged = new RegExp(`SessionStart pane ${pane} by tui -> attach`)
+  const logged = new RegExp(`SessionStart source=startup pane ${pane} by tui -> attach`)
   const log = () => {
     try {
       return readFileSync(join(dir, 'tmux-workspace', 'codex', 'hook.log'), 'utf8')
@@ -435,6 +459,28 @@ test('detachAfter: for an agent that tells no end, the pane detaches once its pr
   t(['kill-window', '-t', pane])
 })
 
+test('through its wrapper, the Antigravity hook answers agy first, then attaches, and detaches once agy ends', async () => {
+  const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
+  const call = join(dir, 'agy-start.json')
+  writeFileSync(call, JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'agy-wrapped', cwd: dir }))
+  const hook = join(ROOT, 'adapters', 'antigravity', 'hook')
+  const answer = join(dir, 'agy-answer')
+  const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
+  // A stand-in for agy: a process named agy that runs the hook as agy would, then stays until it is
+  // ended (`; :` keeps bash from becoming the sleep, as it does with a last command).
+  const agy = spawn('bash', ['-c', `exec -a agy bash -c "'${hook}' SessionStart < '${call}' > '${answer}'; sleep 60; :"`], { env, stdio: 'ignore', detached: true })
+  const opt = (name: string) => t(['show-options', '-p', '-qv', '-t', pane, name]).trim()
+  await until('the pane attached', () => opt('@ws-main') === '1')
+  assert.equal(readFileSync(answer, 'utf8'), '{}\n')
+  assert.equal(opt('@ws-var-agent'), 'antigravity')
+  // The hook ran apart, with no ancestors of its own: it found agy among the ones handed over.
+  await until('a waiter for agy', () => opt('@ws-detach-after') !== '')
+  // agy and its sleep: the whole group.
+  process.kill(-(agy.pid ?? 0), 'SIGKILL')
+  await until('detached once agy ended', () => opt('@ws-main') === '', 8000)
+  t(['kill-window', '-t', pane])
+})
+
 test('the Antigravity hook: attach on the start, git from run_command, the end of a turn', () => {
   const pane = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim()
   const env = { ...process.env, TMUX: '/test,1,0', TMUX_PANE: pane, XDG_STATE_HOME: dir }
@@ -446,7 +492,7 @@ test('the Antigravity hook: attach on the start, git from run_command, the end o
   call('Stop', { terminationReason: 'model_stop', fullyIdle: true })
   const lines = readFileSync(join(dir, 'tmux-workspace', 'antigravity', 'hook.log'), 'utf8').trim().split('\n')
   // No agy here to wait for: the log says so.
-  assert.match(lines[0] ?? '', new RegExp(`SessionStart pane ${pane} by env -> attach \\d+ms \\(no agy process to wait for\\)$`))
+  assert.ok(lines.some(l => new RegExp(`SessionStart pane ${pane} by env -> attach \\d+ms \\(no agy process to wait for\\)$`).test(l)), lines.join('\n'))
   assert.match(lines.at(-1) ?? '', / Stop pane %\d+ by env -> event turn\.end /)
   assert.equal(agyReply('Stop'), '{"decision":"stop"}')
   assert.equal(agyReply('PostToolUse'), '{}')
@@ -459,6 +505,8 @@ test('attach and detach are written down for watch, with the agent and its folde
   run(['detach', '--main', pane], t)
   const socket = t(['display-message', '-p', '#{socket_path}']).trim()
   const file = join(dir, 'tmux-workspace', 'events', `${socket.replace(/^\/+/, '').replace(/[^A-Za-z0-9_-]+/g, '_')}.jsonl`)
+  // watch --path names that file: a plugin reads it there, not where it guesses.
+  assert.equal(run(['watch', '--path'], t), file)
   const mine = readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { kind: string; main: string; vars: Record<string, string> }).filter(r => r.main === pane)
   assert.deepEqual(mine.map(r => r.kind), ['attach', 'detach'])
   assert.equal(mine[0]?.vars.agent, 'codex')
@@ -502,4 +550,26 @@ test('unbind puts the look and the key back as they were', () => {
   assert.throws(() => t(['list-keys', '-T', 'root', 'M-A']))
   assert.doesNotMatch(t(['show-hooks', '-g', 'window-resized']), /adapt/)
   assert.match(run(['unbind'], t), /nothing was bound/)
+})
+
+test('watch --path with no tmux server says so', () => {
+  const none = runner({ ...process.env, TMUX_WORKSPACE_SOCKET: `ws-none-${process.pid}` })
+  assert.throws(() => run(['watch', '--path'], none), /tmux display-message: .*(no server|error connecting)/)
+})
+
+test('attaches at once on one server bind in turn: none fails, and unbind brings the look back as it was', async () => {
+  run(['unbind'], t)
+  const look = () => ['pane-border-status', 'pane-border-lines', 'pane-active-border-style'].map(o => t(['show-options', '-gwv', o]).trim())
+  const before = look()
+  const panes = Array.from({ length: 6 }, () => t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', 'sleep 600']).trim())
+  for (let round = 0; round < 3; round++) {
+    for (const p of panes) run(['detach', '--main', p], t)
+    const failed = await Promise.all(
+      panes.map(p => new Promise<string>(resolve => execFile(CLI, ['attach', '--main', p], { env: process.env }, (err, _out, stderr) => resolve(err ? `${p}: ${stderr.trim()}` : '')))),
+    )
+    assert.deepEqual(failed.filter(f => f !== ''), [], `round ${round + 1}`)
+  }
+  run(['unbind'], t)
+  assert.deepEqual(look(), before)
+  for (const p of panes) t(['kill-window', '-t', p])
 })

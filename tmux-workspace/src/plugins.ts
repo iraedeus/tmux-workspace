@@ -13,8 +13,16 @@ import type { TomlTable, TomlValue } from './toml.ts'
 /** The manifest's file name, in the plugin's folder. */
 export const MANIFEST = 'workspace.toml'
 
-/** The plugin API this tmux-workspace speaks: what a manifest says in `api`. */
-export const PLUGIN_API = 1
+/**
+ * The plugin APIs this tmux-workspace speaks, oldest to newest: a manifest's
+ * `api` within them is read, one without `api` is taken for the newest.
+ */
+export type ApiRange = { oldest: number; newest: number }
+export const PLUGIN_API: ApiRange = { oldest: 1, newest: 1 }
+
+function speaks(range: ApiRange): string {
+  return range.oldest === range.newest ? String(range.newest) : `${range.oldest} to ${range.newest}`
+}
 
 export type Plugin = {
   name: string
@@ -54,8 +62,8 @@ function unknownKeys(where: string, t: TomlTable, known: readonly string[]): voi
   for (const k of Object.keys(t)) if (!known.includes(k)) fail(`${where}.${k}`, `is not a setting (known: ${known.join(', ')})`)
 }
 
-/** A plugin from its manifest's text; `root` is its folder, `path` the manifest's, for errors. */
-export function parseManifest(source: string, root: string, path: string): Plugin {
+/** A plugin from its manifest's text; `root` is its folder, `path` the manifest's, for errors; `apis` the plugin APIs read. */
+export function parseManifest(source: string, root: string, path: string, apis: ApiRange = PLUGIN_API): Plugin {
   try {
     const doc = parseToml(source)
     unknownKeys('manifest', doc, ['plugin', 'block', 'hook'])
@@ -63,9 +71,10 @@ export function parseManifest(source: string, root: string, path: string): Plugi
     unknownKeys('[plugin]', p, PLUGIN_KEYS)
     const name = text('[plugin].name', p.name) ?? fail('[plugin].name', 'is missing')
     if (!/^[A-Za-z0-9_-]+$/.test(name)) fail('[plugin].name', 'may hold letters, digits, - and _ only')
-    const api = p.api ?? PLUGIN_API
+    const api = p.api ?? apis.newest
     if (typeof api !== 'number' || !Number.isInteger(api)) fail('[plugin].api', 'must be a whole number')
-    if (api !== PLUGIN_API) fail('[plugin].api', `needs api ${api}; this tmux-workspace has ${PLUGIN_API}`)
+    if (api > apis.newest) fail('[plugin].api', `needs plugin API ${api}; this tmux-workspace speaks ${speaks(apis)}: update tmux-workspace`)
+    if (api < apis.oldest) fail('[plugin].api', `is written for plugin API ${api}, which this tmux-workspace no longer speaks (it speaks ${speaks(apis)}): update the plugin`)
     const version = text('[plugin].version', p.version)
     const description = text('[plugin].description', p.description)
     const raw = doc.block ?? []

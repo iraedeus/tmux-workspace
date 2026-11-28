@@ -5,14 +5,16 @@
 //
 //   tmux-workspace run [--agent NAME] [--no-git] -- <command> [args…]
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { constants } from 'node:os'
 import { basename } from 'node:path'
 
-import { CLI, parseArgs, run, runner } from './cli.ts'
+import type { Parsed } from './args.ts'
 import { watchGit } from './gitWatch.ts'
-import { serverArgs } from './launch.ts'
-import { WorkspaceError } from './workspace.ts'
+import { CLI, WorkspaceError } from './kit.ts'
+import { runSession } from './session.ts'
+import { runner, serverArgs } from './tmux.ts'
+import type { Tmux } from './tmux.ts'
 
 /** The agent's name from its command: `codex` for `/usr/bin/codex`. */
 export function agentName(command: string): string {
@@ -26,9 +28,12 @@ export function exitCode(code: number | null, signal: NodeJS.Signals | null): nu
   return 128 + (signal === null ? 0 : (constants.signals[signal] ?? 0))
 }
 
-/** Runs the agent of `argv` with the workspace around it; answers its exit code. */
-export async function runAgent(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
-  const args = parseArgs(argv)
+/**
+ * Runs the agent of the command line `args` with the workspace around it;
+ * answers its exit code. `run`: how it tells the workspace (attach, events,
+ * detach), as the tmux-workspace command would.
+ */
+export async function runAgent(args: Parsed, run: (argv: readonly string[], t: Tmux) => string, env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const command = args.agentCommand ?? []
   const [file, ...rest] = command
   if (file === undefined) throw new WorkspaceError("run needs the agent's command after --, as: tmux-workspace run -- codex")
@@ -38,9 +43,11 @@ export async function runAgent(argv: readonly string[], env: NodeJS.ProcessEnv =
     // A tmux session to run in; the same command does the rest from inside it.
     const socket = serverArgs(env)
     const inner = [CLI, 'run', '--agent', agent, ...(args.noGit ? ['--no-git'] : []), '--', ...command]
-    const res = spawnSync('tmux', [...socket, 'new-session', '-c', process.cwd(), '--', ...inner], { stdio: 'inherit', env })
-    if (res.error !== undefined) throw new WorkspaceError(`run outside tmux starts a tmux session: ${res.error.message}`)
-    return res.status ?? 1
+    try {
+      return runSession({ socket, name: `${agent}-${process.pid}`, cwd: process.cwd(), env: [], command: inner }, env)
+    } catch (err) {
+      throw new WorkspaceError(`run outside tmux starts a tmux session: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   const pane = env.TMUX_PANE

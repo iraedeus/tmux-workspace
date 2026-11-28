@@ -2,14 +2,17 @@
 // event as its argument: it reads the call on stdin and does it in the
 // workspace. It never fails agy: its stdout is the JSON agy expects back
 // (nothing asked for, a Stop let through), what went wrong goes to stderr,
-// and it exits 0. Each call leaves a line in hook.log.
+// and it exits 0. Each call leaves a line in hook.log. The wrapper (hook)
+// answers agy itself and runs this apart, with --answered: then it prints
+// nothing.
 //
-//   hook.ts <SessionStart|PostToolUse|Stop>   < call.json
+//   hook.ts [--answered] <SessionStart|PostToolUse|Stop>   < call.json
 
-import { run, runner } from '../../src/cli.ts'
-import { detachAfter } from '../../src/detachAfter.ts'
-import type { Tmux } from '../../src/workspace.ts'
-import { agentPid, findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
+import { run } from '../../src/cli.ts'
+import { runner } from '../../src/tmux.ts'
+import type { Tmux } from '../../src/tmux.ts'
+import { detachAfter } from '../lib/detachAfter.ts'
+import { agentPid, callFields, findPane, hookLog, readStdin, stateDirOf } from '../lib/hookIo.ts'
 import { folderOf, isAgyTui, whatToDo } from './antigravity.ts'
 import type { AgyCall } from './antigravity.ts'
 
@@ -41,7 +44,7 @@ export function handle(event: string, call: AgyCall, env: NodeJS.ProcessEnv = pr
     }
     run(['attach', '--main', place.pane, '--agent', 'antigravity'], t)
     // No end of session from agy: detach once agy itself ends.
-    const pid = agentPid(cwd, isAgyTui)
+    const pid = agentPid(cwd, isAgyTui, env)
     if (pid === null) note = ' (no agy process to wait for)'
     else detachAfter(pid, place.pane, tmux === undefined ? own : env)
   } catch (err) {
@@ -50,18 +53,20 @@ export function handle(event: string, call: AgyCall, env: NodeJS.ProcessEnv = pr
   } finally {
     const what = action.kind === 'event' ? `event ${action.name}` : action.kind
     const tool = call.toolCall?.name === undefined ? '' : ` ${call.toolCall.name}`
-    hookLog(dirOf(env), `${new Date(start).toISOString()} ${event || call.hookEventName || '?'}${tool} pane ${found} -> ${what} ${Date.now() - start}ms${note}`)
+    hookLog(dirOf(env), `${new Date(start).toISOString()} ${event || call.hookEventName || '?'}${tool}${callFields(call)} pane ${found} -> ${what} ${Date.now() - start}ms${note}`)
   }
 }
 
 if (import.meta.main) {
-  const event = process.argv[2] ?? ''
+  // --answered: the wrapper has answered agy already (hook, sh), and this runs apart.
+  const isAnswered = process.argv[2] === '--answered'
+  const event = process.argv[isAnswered ? 3 : 2] ?? ''
   readStdin(input => {
     try {
       handle(event, JSON.parse(input.replace(/^﻿/, '')) as AgyCall)
     } catch (err) {
       process.stderr.write(`tmux-workspace (antigravity hook): ${err instanceof Error ? err.message.split('\n')[0] : String(err)}\n`)
     }
-    process.stdout.write(`${reply(event)}\n`)
+    if (!isAnswered) process.stdout.write(`${reply(event)}\n`)
   })
 }

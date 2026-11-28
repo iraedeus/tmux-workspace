@@ -1,7 +1,0 @@
-{
-  "type": "module",
-  "private": true,
-  "scripts": {
-    "test": "env -u TMUX node --experimental-strip-types --no-warnings --test test/*.spec.ts"
-  }
-}

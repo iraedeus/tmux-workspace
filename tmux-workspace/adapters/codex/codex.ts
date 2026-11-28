@@ -3,7 +3,7 @@
 // Codex runs `hook` on its session and tool events; `hook.ts` reads the
 // call, finds the pane and does it.
 
-import { shellQuote } from '../../src/workspace.ts'
+import { shellQuote } from '../../src/kit.ts'
 import { nameOf } from '../lib/panes.ts'
 import type { Proc } from '../lib/panes.ts'
 

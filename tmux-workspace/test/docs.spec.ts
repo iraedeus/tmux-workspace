@@ -64,6 +64,25 @@ test('the example plugin, as the page writes it, adds and shows the agent\'s eve
 
 const REPO = join(ROOT, '..')
 
+test('the first block of the README, put in a config, reads clean and shows', () => {
+  const page = readFileSync(join(REPO, 'README.md'), 'utf8')
+  const section = page.slice(page.indexOf('## Your first block'))
+  const toml = /```toml\n([\s\S]*?)```/.exec(section)?.[1]
+  assert.ok(toml !== undefined, 'a toml block under "Your first block"')
+  const name = /^name = "([^"]+)"/m.exec(toml)?.[1] ?? ''
+  const key = /^key = "([^"]+)"/m.exec(toml)?.[1] ?? ''
+  assert.ok(section.slice(0, section.indexOf('\n## ', 3)).includes(`\`${key}\``), `the section says to press ${key}`)
+  const config = join(dir, 'first.toml')
+  writeFileSync(config, toml)
+  const env3 = { ...env, TMUX_WORKSPACE_CONFIG: config, XDG_STATE_HOME: join(dir, 'first-state') }
+  assert.equal(execFileSync(CLI, ['check'], { env: env3, encoding: 'utf8' }).trim(), `${config}: 1 block, ${name}`)
+  t('-f', '/dev/null', 'new-session', '-d', '-s', 'first', '-x', '120', '-y', '30', 'sleep 600')
+  const main = t('display-message', '-p', '-t', 'first', '#{pane_id}').trim()
+  execFileSync(CLI, ['attach', '--main', main], { env: env3 })
+  execFileSync(CLI, ['show', name, '--main', main], { env: env3 })
+  assert.match(t('list-panes', '-t', main, '-F', '#{@ws-block}'), new RegExp(`^${name}$`, 'm'))
+})
+
 /** The lines of a page's ```sh blocks that are tmux-workspace's commands or install.sh, its comments cut. */
 function commands(page: string): string[] {
   const out: string[] = []
@@ -76,16 +95,22 @@ function commands(page: string): string[] {
   return out
 }
 
-test('every tmux-workspace command start.md and troubleshooting.md show runs, in a home of its own', () => {
+test('every tmux-workspace command the README, start.md and troubleshooting.md show runs, in a home of its own', () => {
   const home = join(dir, 'start-home')
   mkdirSync(join(home, '.codex'), { recursive: true })
   const env2 = { ...env, HOME: home, CODEX_HOME: join(home, '.codex'), XDG_STATE_HOME: join(home, '.local', 'state'), XDG_CONFIG_HOME: join(home, '.config') }
   delete env2.TMUX_WORKSPACE_CONFIG
   t('-f', '/dev/null', 'new-session', '-d', '-s', 'start', 'sleep 600')
+  // The pages' plugins come from a clone of claude-mods: stand-ins of theirs, by name.
+  const mods = join(dir, 'claude-mods')
+  for (const name of ['git-map', 'agents-status']) {
+    mkdirSync(join(mods, name), { recursive: true })
+    writeFileSync(join(mods, name, 'workspace.toml'), `[plugin]\nname = "${name}"\n`)
+  }
   const ran: string[] = []
-  for (const page of ['start.md', 'troubleshooting.md']) {
+  for (const page of ['../../README.md', 'start.md', 'troubleshooting.md']) {
     for (const line of commands(readFileSync(join(ROOT, 'docs', page), 'utf8'))) {
-      const words = line.replaceAll('~/Projects/claude-mods', REPO).split(/\s+/)
+      const words = line.replaceAll('~/Projects/tmux-workspace', REPO).replaceAll('~/Projects/claude-mods', mods).split(/\s+/)
       const [cmd, ...args] = words[0] === './install.sh' ? ['sh', join(REPO, 'install.sh'), ...words.slice(1)] : [CLI, ...words.slice(1)]
       try {
         execFileSync(cmd ?? '', args, { env: env2, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -113,9 +138,6 @@ test('the links between the pages lead to files and headings that are there', ()
     join(REPO, 'README.md'),
     join(REPO, 'CHANGELOG.md'),
     join(REPO, 'tmux-workspace', 'README.md'),
-    join(REPO, 'git-map', 'README.md'),
-    join(REPO, 'agents-map', 'README.md'),
-    join(REPO, 'agents-status', 'README.md'),
     ...['start.md', 'troubleshooting.md', 'plugins.md', 'adapters.md'].map(p => join(ROOT, 'docs', p)),
   ]
   const broken: string[] = []
@@ -138,4 +160,25 @@ test('the links between the pages lead to files and headings that are there', ()
     }
   }
   assert.deepEqual(broken, [])
+})
+
+test('the pages show no agents-map and no Russian: the alpha is in English, its examples git-map and agents-status', () => {
+  const pages = ['README.md', 'tmux-workspace/README.md', ...['start.md', 'troubleshooting.md', 'plugins.md', 'adapters.md'].map(p => `tmux-workspace/docs/${p}`)]
+  const found: string[] = []
+  for (const page of pages) {
+    readFileSync(join(REPO, page), 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        if (/agents-map|\p{Script=Cyrillic}/u.test(line)) found.push(`${page}:${i + 1}: ${line}`)
+      })
+  }
+  assert.deepEqual(found, [])
+})
+
+test('the config page says what of TOML the config reads, and what it does not', () => {
+  const page = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  const config = page.slice(page.indexOf('## Config'), page.indexOf('\n## ', page.indexOf('## Config') + 3))
+  assert.match(config, /subset of TOML/)
+  assert.match(config, /inline tables/)
+  assert.match(config, /multi-line strings/)
 })

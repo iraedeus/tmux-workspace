@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { parseArgs } from '../src/cli.ts'
 import { parseConfig } from '../src/config.ts'
-import { menuSize } from '../src/menuView.ts'
-import type { MenuItem } from '../src/menuView.ts'
-import { bindings, borderFormat, expand, floatBox, keysText, projectKey, resizeHook, resizeTo, isSupported, lookOptions, menuItems, menuPopupArgs, nextAnchor, shareOut, shellQuote, tmuxQuote } from '../src/workspace.ts'
+import { shellQuote } from '../src/kit.ts'
+import { isSupported, tmuxQuote } from '../src/tmux.ts'
+import { projectKey } from '../src/workspace/layout.ts'
+import { bindings, borderFormat, keysText, lookOptions, resizeHook } from '../src/workspace/look.ts'
+import { expand } from '../src/workspace/panes.ts'
+import { floatBox, nextAnchor, resizeTo, shareOut } from '../src/workspace/place.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(
@@ -46,71 +48,6 @@ const CONFIG = parseConfig(
     '[[layout]]\nname = "focus"\nblocks = []\n[[layout]]\nname = "code"\nblocks = ["git-map"]',
 )
 
-/** The menu's items as [label, key, command] rows; separators as ['', '', '']. */
-function rows(items: readonly MenuItem[]): string[][] {
-  return items.map(i => [i.label, i.key, i.command])
-}
-
-test('the menu marks the shown blocks, then offers the pane, the layouts and saving', () => {
-  const view = {
-    config: CONFIG,
-    cli: '/opt/tmux workspace/cli',
-    shown: new Set(['git-map']),
-    pane: { id: '%3', isMain: false, isFloating: false, block: 'git-map' },
-    saved: ['mine'],
-    client: '/dev/pts/3',
-    at: 'centre' as const,
-  }
-  const items = menuItems(view)
-  const r = rows(items)
-  assert.deepEqual(
-    r.map(([label, key]) => `${key} ${label}`),
-    [
-      'g ● git-map',
-      ' ○ my notes',
-      ' ',
-      'x float',
-      'm move',
-      '+ bigger',
-      '- smaller',
-      'c close',
-      ' ',
-      '1 focus',
-      '2 code',
-      '3 mine (saved)',
-      ' ',
-      's save layout…',
-      '? keys…',
-      ' Alt+Shift+letter, Alt+1…9, Alt+`',
-    ],
-  )
-  // Quiet: tmux shows what run-shell prints in the pane; the answer goes to the status line.
-  assert.equal(r[0]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle git-map"`)
-  assert.equal(r[3]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle-float --pane %3"`)
-  assert.equal(r[11]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet restore mine"`)
-  // Run after the menu has closed, outside any client: these name theirs.
-  assert.match(r[13]?.[2] ?? '', /^command-prompt -t "\/dev\/pts\/3" -p "save layout as:" -I default /)
-  assert.match(r[14]?.[2] ?? '', /^display-popup -c "\/dev\/pts\/3" -E .*keys --wait/)
-  assert.equal(r[5]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet resize + --pane %3"`)
-  // The note at the end runs nothing.
-  assert.equal(r[15]?.[2], '')
-  // A popup, not display-menu: tmux 3.8 erases a menu over a pane that clears or scrolls.
-  assert.deepEqual(menuPopupArgs(view, items, 'ui'), [
-    'display-popup', '-c', '/dev/pts/3', '-t', '%3', '-b', 'rounded', '-T', ' workspace ',
-    '-x', 'C', '-y', 'C', '-w', String(menuSize(items).columns + 2), '-h', '18', '-E', 'ui',
-  ])
-})
-
-test('on the agent\'s pane the menu has nothing to float; a floating pane docks', () => {
-  const view = { config: CONFIG, cli: 'ws', shown: new Set<string>(), saved: [], client: 'c', at: 'pane' as const }
-  const main = rows(menuItems({ ...view, pane: { id: '%0', isMain: true, isFloating: false, block: '' } }))
-  assert.equal(main.some(([label]) => ['float', 'move', 'bigger', 'smaller', 'close'].includes(label ?? '')), false)
-  const floating = { ...view, pane: { id: '%4', isMain: false, isFloating: true, block: 'notes' } }
-  const items = menuItems(floating)
-  assert.ok(rows(items).some(([label, key]) => label === 'dock' && key === 'x'))
-  // From a right click: at the pane's top left corner.
-  assert.deepEqual(menuPopupArgs(floating, items, 'ui').slice(9, 13), ['-x', '#{popup_pane_left}', '-y', '#{popup_pane_top}'])
-})
 
 test('the titles carry buttons when the mouse is on, none on the agent\'s pane', () => {
   const format = borderFormat(true)
@@ -149,43 +86,6 @@ test('the look sets titles only when asked', () => {
   assert.deepEqual(lookOptions(parseConfig('[workspace]\ntitles = false')).map(([k]) => k), ['pane-border-lines', 'pane-border-style', 'pane-active-border-style'])
 })
 
-test('reads the options and the values to hand over', () => {
-  assert.deepEqual(parseArgs(['event', 'task', '--main', '%1', '--set', 'state=/a=b', '--pane', '%2']), {
-    command: 'event',
-    rest: ['task'],
-    main: '%1',
-    pane: '%2',
-    vars: { state: '/a=b' },
-    quiet: false,
-    wait: false,
-    noGit: false,
-    at: 'centre',
-    since: 'now',
-    yes: false,
-    undo: false,
-    done: false,
-  })
-  assert.equal(parseArgs(['spawn', 'x', '--done']).done, true)
-  assert.equal(parseArgs(['setup', '--yes']).yes, true)
-  assert.equal(parseArgs(['setup', '--undo']).undo, true)
-  assert.equal(parseArgs(['watch', '--since', 'start']).since, 'start')
-  assert.throws(() => parseArgs(['watch', '--since', 'yesterday']), /--since takes now or start/)
-  assert.throws(() => parseArgs(['show', '--set', 'novalue']), /--set takes name=value/)
-  assert.throws(() => parseArgs(['show', '--bogus']), /unknown option --bogus/)
-  assert.equal(parseArgs(['--quiet', 'toggle', 'a']).quiet, true)
-  assert.equal(parseArgs(['toggle', 'a']).quiet, false)
-})
-
-test('run takes the agent\'s command after --, its options before', () => {
-  const parsed = parseArgs(['run', '--agent', 'codex', '--no-git', '--', 'codex', '--model', 'o4', '--', 'x'])
-  assert.equal(parsed.command, 'run')
-  assert.equal(parsed.agent, 'codex')
-  assert.equal(parsed.noGit, true)
-  assert.deepEqual(parsed.agentCommand, ['codex', '--model', 'o4', '--', 'x'])
-  assert.deepEqual(parsed.rest, [])
-  assert.equal(parseArgs(['attach', '--agent', 'claude-code']).agent, 'claude-code')
-  assert.throws(() => parseArgs(['attach', '--agent', 'Claude Code']), /--agent takes a name of lowercase letters, digits and -/)
-})
 
 test('the workspace needs a tmux server of 3.8 or newer', () => {
   for (const v of ['3.8', '3.8a', '3.9', '4.0', 'next-3.9']) assert.equal(isSupported(v), true, v)

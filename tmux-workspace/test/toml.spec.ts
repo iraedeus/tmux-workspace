@@ -54,3 +54,14 @@ test('names the line of what it cannot read', () => {
     assert.throws(() => parseToml(text), (err: unknown) => err instanceof TomlError && message.test(err.message))
   }
 })
+
+test('what the README says the config does not read is an error with its line', () => {
+  const cases: [string, RegExp][] = [
+    ['\na = {b = 1}', /line 2: expected a value, found "\{"/],
+    ['a = """\nx\n"""', /line 1: unexpected/],
+    ['a = 2026-11-28', /line 1: "2026-11-28" is not a value \(strings take quotes\)/],
+  ]
+  for (const [text, message] of cases) {
+    assert.throws(() => parseToml(text), (err: unknown) => err instanceof TomlError && message.test(err.message))
+  }
+})

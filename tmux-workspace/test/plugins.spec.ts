@@ -47,7 +47,8 @@ test('a manifest names the plugin and its blocks; {root} is its folder', () => {
 test('a bad manifest is an error naming the file and the key', () => {
   const cases: [string, RegExp][] = [
     ['[[block]]\nname = "a"\ncmd = "x"', /workspace\.toml: \[plugin\]\.name: is missing/],
-    ['[plugin]\nname = "a"\napi = 2', /\[plugin\]\.api: needs api 2; this tmux-workspace has 1/],
+    ['[plugin]\nname = "a"\napi = 2', /\[plugin\]\.api: needs plugin API 2; this tmux-workspace speaks 1: update tmux-workspace/],
+    ['[plugin]\nname = "a"\napi = 0', /\[plugin\]\.api: is written for plugin API 0, which this tmux-workspace no longer speaks \(it speaks 1\): update the plugin/],
     ['[plugin]\nname = "a b"', /\[plugin\]\.name: may hold letters, digits, - and _ only/],
     ['[plugin]\nname = "a"\nhomepage = "x"', /\[plugin\]\.homepage: is not a setting/],
     ['[plugin]\nname = "a"\n[[block]]\nname = "a"', /\[\[block\]\] "a"\.cmd: is missing/],
@@ -123,6 +124,16 @@ test('a layout naming a block no plugin brings drops the name, with a warning', 
   assert.deepEqual(warnings, ['[[layout]] "side": no block "git-map" (its plugin is not there); left out'])
 })
 
+test('a tmux-workspace takes every plugin API from its oldest to its newest; a manifest without api is written for the newest', () => {
+  const speaks = { oldest: 2, newest: 3 }
+  const manifest = (api: string) => parseManifest(`[plugin]\nname = "a"\n${api}`, '/p/a', '/p/a/workspace.toml', speaks)
+  assert.equal(manifest('api = 2').name, 'a')
+  assert.equal(manifest('api = 3').name, 'a')
+  assert.equal(manifest('').name, 'a')
+  assert.throws(() => manifest('api = 4'), /needs plugin API 4; this tmux-workspace speaks 2 to 3: update tmux-workspace/)
+  assert.throws(() => manifest('api = 1'), /written for plugin API 1, which this tmux-workspace no longer speaks \(it speaks 2 to 3\): update the plugin/)
+})
+
 test('loadPlugins reads each folder\'s workspace.toml; a broken or missing one is a warning, not the end', () => {
   const good = join(dir, 'good')
   const bad = join(dir, 'bad')
@@ -133,7 +144,7 @@ test('loadPlugins reads each folder\'s workspace.toml; a broken or missing one i
   const { plugins, warnings } = loadPlugins([good, bad, join(dir, 'gone')])
   assert.deepEqual(plugins.map(p => [p.name, p.root]), [['git-map', good]])
   assert.equal(warnings.length, 2)
-  assert.match(warnings[0] ?? '', /bad\/workspace\.toml: \[plugin\]\.api: needs api 9/)
+  assert.match(warnings[0] ?? '', /bad\/workspace\.toml: \[plugin\]\.api: needs plugin API 9/)
   assert.match(warnings[1] ?? '', /gone: no workspace\.toml/)
 })
 

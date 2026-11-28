@@ -8,27 +8,25 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSyn
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import { removeHooks as removeAgyHooks } from '../adapters/antigravity/antigravity.ts'
-import { hooksPath as agyHooksPath, installAntigravity, readHooks as readAgyHooks } from '../adapters/antigravity/install.ts'
-import { removeHooks as removeCodexHooks } from '../adapters/codex/codex.ts'
-import { hooksPath as codexHooksPath, installCodex, readHooks as readCodexHooks } from '../adapters/codex/install.ts'
-import { ROOT, stateDir } from './config.ts'
 import { diagnose, gatherFacts, renderDoctor } from './doctor.ts'
-import { KNOWN_AGENTS } from './launch.ts'
-import { shellQuote, unbind } from './workspace.ts'
-import type { Tmux } from './workspace.ts'
+import { CLI, onPath, shellQuote, stateDir } from './kit.ts'
+import type { Adapter } from './kit.ts'
+import type { Tmux } from './tmux.ts'
+import { unbind } from './workspace/look.ts'
 
 export const SETUP_VERSION = 1
 
 /** How setup talks to the person: a question answered yes or no, and what it tells. */
 export type SetupIo = { ask: (question: string) => Promise<boolean>; say: (text: string) => void }
 
-/** A change setup made: the link it put, or a file as it was (null: not there) and as setup left it. */
-type Change = { kind: 'link'; path: string; target: string } | { kind: 'file'; what: 'tmux.conf' | 'codex' | 'antigravity' | 'shell' | 'rc'; path: string; before: string | null; after: string }
+/**
+ * A change setup made: the link it put, or a file as it was (null: not there)
+ * and as setup left it. `what`: the file's part in setup, or the name of the
+ * adapter whose file it is (`codex`, `antigravity`).
+ */
+type Change = { kind: 'link'; path: string; target: string } | { kind: 'file'; what: 'tmux.conf' | 'shell' | 'rc' | (string & {}); path: string; before: string | null; after: string }
 
 type Record_ = { version: number; changes: Change[] }
-
-const CLI = join(ROOT, 'cli', 'tmux-workspace')
 
 function recordPath(env: NodeJS.ProcessEnv): string {
   return join(stateDir(env), 'setup.json')
@@ -80,10 +78,6 @@ export function tmuxConfPath(env: NodeJS.ProcessEnv): string {
 const BIND_LINE = `run-shell "${CLI} bind"`
 const BIND_BLOCK = `# tmux-workspace: the workspace's keys and look from the start of tmux\n${BIND_LINE}\n`
 
-function onPath(name: string, env: NodeJS.ProcessEnv): boolean {
-  return (env.PATH ?? '').split(':').some(d => d !== '' && existsSync(join(d, name)))
-}
-
 /** Writes `text` to `path` and keeps the change in the record, the file as it was first. */
 function change(env: NodeJS.ProcessEnv, what: Extract<Change, { kind: 'file' }>['what'], path: string, write: () => void): void {
   const before = read(path)
@@ -128,8 +122,8 @@ function sourceBlock(file: string): string {
 }
 
 /** Agents started from a terminal on the workspace's server: shell.sh, and its line in the shell's rc. */
-async function shellStep(env: NodeJS.ProcessEnv, io: SetupIo): Promise<void> {
-  const agents = KNOWN_AGENTS.filter(a => onPath(a, env))
+async function shellStep(env: NodeJS.ProcessEnv, io: SetupIo, adapters: readonly Adapter[]): Promise<void> {
+  const agents = adapters.map(a => a.command).filter(a => onPath(a, env))
   if (agents.length === 0) return
   const file = shellFile(env)
   const rc = rcFile(env)
@@ -156,7 +150,7 @@ async function shellStep(env: NodeJS.ProcessEnv, io: SetupIo): Promise<void> {
 }
 
 /** setup: asks, and does what the person says yes to; then tells how to add plugins, and what doctor finds. */
-export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): Promise<void> {
+export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux, adapters: readonly Adapter[]): Promise<void> {
   const link = linkPath(env)
   let isLinked = false
   try {
@@ -194,30 +188,20 @@ export async function setup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): Promi
     }
   }
 
-  await shellStep(env, io)
+  await shellStep(env, io, adapters)
 
-  const home = env.HOME || homedir()
-  const codexHook = join(ROOT, 'adapters', 'codex', 'hook')
-  const codexPath = codexHooksPath(env)
-  if ((onPath('codex', env) || existsSync(env.CODEX_HOME || join(home, '.codex'))) && !(read(codexPath) ?? '').includes(codexHook)) {
-    if (await io.ask(`Codex is here: add the workspace's hooks to ${codexPath}?`)) {
-      change(env, 'codex', codexPath, () => io.say(installCodex(env, codexHook)))
-    }
-  }
-  const agyHook = join(ROOT, 'adapters', 'antigravity', 'hook')
-  const agyPath = agyHooksPath(env)
-  if ((onPath('agy', env) || existsSync(join(home, '.gemini'))) && !(read(agyPath) ?? '').includes(agyHook)) {
-    if (await io.ask(`Antigravity (agy) is here: add the workspace's entry to ${agyPath}?`)) {
-      change(env, 'antigravity', agyPath, () => io.say(installAntigravity(env, agyHook)))
-    }
+  for (const a of adapters) {
+    const install = a.install
+    if (a.setup === undefined || install === undefined || !a.isPresent(env) || a.setup.isInstalled(env)) continue
+    if (await io.ask(a.setup.question(env))) change(env, a.name, a.setup.path(env), () => io.say(install(env)))
   }
 
   io.say('No block comes with tmux-workspace: add plugins with `tmux-workspace plugin add <folder>`, or install them in Claude Code.')
-  io.say(renderDoctor(diagnose(gatherFacts(env, t))).text)
+  io.say(renderDoctor(diagnose(gatherFacts(env, t, adapters), adapters)).text)
 }
 
 /** setup --undo: puts back what setup did, as its record says, and unbinds the server. */
-export async function undoSetup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): Promise<void> {
+export async function undoSetup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux, adapters: readonly Adapter[]): Promise<void> {
   const r = readRecord(env)
   if (r.changes.length === 0) io.say('setup has changed nothing here: nothing to undo')
   for (const c of [...r.changes].reverse()) {
@@ -242,8 +226,14 @@ export async function undoSetup(env: NodeJS.ProcessEnv, io: SetupIo, t: Tmux): P
     if (c.what === 'tmux.conf') writeFileSync(c.path, now.replace(BIND_BLOCK, '').replace(`${BIND_LINE}\n`, ''))
     else if (c.what === 'shell') rmSync(c.path, { force: true })
     else if (c.what === 'rc') writeFileSync(c.path, now.replace(sourceBlock(shellFile(env)), ''))
-    else if (c.what === 'codex') writeFileSync(c.path, `${JSON.stringify(removeCodexHooks(readCodexHooks(c.path)), null, 2)}\n`)
-    else writeFileSync(c.path, `${JSON.stringify(removeAgyHooks(readAgyHooks(c.path)), null, 2)}\n`)
+    else {
+      const takeOut = adapters.find(a => a.name === c.what)?.setup?.takeOut
+      if (takeOut === undefined) {
+        io.say(`${c.path} changed since setup, and no adapter "${c.what}" knows its part: left as it is`)
+        continue
+      }
+      writeFileSync(c.path, takeOut(c.path))
+    }
     io.say(`${c.path} changed since setup: took out only setup's part`)
   }
   writeRecord(env, { version: SETUP_VERSION, changes: [] })

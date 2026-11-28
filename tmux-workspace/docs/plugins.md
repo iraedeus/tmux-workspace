@@ -3,7 +3,7 @@
 A plugin is a folder with a `workspace.toml`: it names the plugin and the
 blocks it brings. The workspace reads the plugins' blocks first, then the
 default config over them, then your config over that. The core knows nothing
-of any one block, and brings none: git-map and agents-map are plugins like
+of any one block, and brings none: git-map and agents-status are plugins like
 any other.
 
 ## The manifest
@@ -31,11 +31,15 @@ folder. A manifest has no layouts and no `[workspace]`: those are the
 config's.
 
 `order` places a block in a strip it shares: lower first, then in the order
-the blocks came. git-map is 10 and agents-map 40, with room between them;
-without `order` a block comes after them (100).
+the blocks came. git-map is 10, with room after it; without `order` a block
+comes after such ones (100).
 
-A tmux-workspace that speaks another `api` than the manifest's leaves the
-plugin out rather than guess at it.
+A tmux-workspace speaks the plugin APIs from its oldest to its newest; this
+one speaks 1. A manifest without `api` is taken for the newest. One whose
+`api` is newer than that, or older, is left out rather than guessed at, and
+`check`, `plugin list` and `doctor` say why: `needs plugin API 2; this
+tmux-workspace speaks 1: update tmux-workspace`, or `is written for plugin API
+0, which this tmux-workspace no longer speaks`: update the plugin.
 
 ## Where plugins come from
 
@@ -75,15 +79,15 @@ changes the fields it names, and the rest stay as the plugin has them:
 
 ```toml
 [[block]]
-name = "agents-map"
-place = "right"
+name = "git-map"
+place = "left"
 ```
 
 `enabled = false` takes a block out:
 
 ```toml
 [[block]]
-name = "agents-map"
+name = "git-map"
 enabled = false
 ```
 
@@ -150,7 +154,7 @@ Each line is one JSON record:
 
 ```json
 {"v":1,"kind":"event","name":"git.change","main":"%3","vars":{},"at":1764288000000}
-{"v":1,"kind":"set","main":"%3","vars":{"work":"/repo/.agents/initializers"},"at":1764288000100}
+{"v":1,"kind":"set","main":"%3","vars":{"log":"/tmp/build.log"},"at":1764288000100}
 ```
 
 | Field | Means |
@@ -163,11 +167,18 @@ Each line is one JSON record:
 | `at` | milliseconds since the epoch |
 
 Without `--main`, every pane's. `watch` lasts until whoever reads its output
-goes away. A block in TypeScript can follow the file itself, without a
-process in between: `watchEvents` in `src/events.ts`.
+goes away. Lines that are not a record are passed over; a later `v` may add
+fields, so read the ones you know and leave the rest.
 
-The records are kept per tmux server, in
-`~/.local/state/tmux-workspace/events/<socket>.jsonl`. Past 256 KB the file is
+The records are kept per tmux server, in one file of JSON lines. A plugin may
+read it itself rather than run `watch`; it asks where the file is rather than
+building the path:
+
+```sh
+tmux-workspace watch --path    # this server's events file
+```
+
+Past 256 KB the file is
 renamed to `.1` and starts over; a watcher reads the old part to its end
 before it goes on, so it gets every record once. Only one old part is kept: a
 watcher that falls a whole file behind (it was stopped, say) misses what was in
@@ -217,11 +228,36 @@ tmux-workspace plugin add ~/src/events
 manifest, and `plugin add` will not add one that is wrong.
 
 A block is any program: it draws on its pane's terminal, reads its keys, and
-ends when you close it. What it may rely on:
+ends when you close it.
 
-- `{root}`, `{cwd}`, `{main}`, `{agent}`, `{origin}` and the values adapters
-  hand over (`{work}`) in its command;
-- `@ws-cli` on the server: the `tmux-workspace` command, for `watch`, `event`
-  or `set`;
-- `@ws-block` on its own pane: its block's name;
-- what adapters hand over with `set` ([adapters.md](adapters.md)).
+## What a plugin may rely on
+
+This is plugin API 1: what a plugin's blocks and hooks may use, and what stays
+as it is while a tmux-workspace speaks API 1. Everything else (the other
+`@ws-*` options, the files in the state folder, the code in `src/`) is the
+workspace's own and may change in any version.
+
+In a command, each value shell-quoted:
+
+- a block's `cmd` and `float_cmd`: `{root}` the plugin's folder, `{main}` the
+  agent's pane, `{cwd}` the folder that pane is in, `{name}` the block,
+  `{origin}` `key` or `event`, `{agent}`, and the values adapters hand over
+  with `set` by their names (`{work}`, see [adapters.md](adapters.md));
+- a hook's `cmd`: `{root}`, `{main}`, `{event}` what happened, and the values
+  the record carried: `{agent}` and `{cwd}` for `attach`, the `--set` values
+  for an event or a `set`.
+
+On tmux:
+
+| Where | Option | The plugin |
+|---|---|---|
+| the server | `@ws-cli`: the `tmux-workspace` command, set once the workspace is bound | reads |
+| a block's pane | `@ws-block`: the block's name | reads |
+| the agent's pane | `@ws-main`: `1` while the pane is attached | reads |
+| the agent's pane | `@ws-var-<name>`: a value handed over with `set` | reads |
+| the agent's pane | `@ws-badge`: a word at the right of its border | writes |
+
+The commands, run as `"$(tmux show-options -gqv @ws-cli)" …`: `watch` (with
+`--main`, `--since`, `--path`), `event`, `set`, and `plugin add` for a plugin
+that adds itself (git-map's Claude Code mod does). The events file: where
+`watch --path` says, in the records' format above.

@@ -3,6 +3,10 @@
 // once while a window is being resized.
 
 import { mkdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import type { Tmux } from './tmux.ts'
 
 export type LockOptions = {
   /** How long to wait for another holder; then the work runs anyway. */
@@ -55,4 +59,15 @@ export function withLock<T>(path: string, work: () => T, options: LockOptions = 
   } finally {
     if (isHeld) rmSync(path, { recursive: true, force: true })
   }
+}
+
+/**
+ * Runs `work` holding a lock of the tmux server `t` talks to, by its pid,
+ * named `name`: in $XDG_RUNTIME_DIR, else the temp folder.
+ */
+export function withServerLock<T>(t: Tmux, name: string, work: () => T, options: LockOptions = {}): T {
+  const server = t(['display-message', '-p', '#{pid}']).trim()
+  const locks = join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'tmux-workspace')
+  mkdirSync(locks, { recursive: true })
+  return withLock(join(locks, `${name}-${server}`), work, options)
 }

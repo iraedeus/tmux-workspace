@@ -121,3 +121,23 @@ test('a turn: its start and its end, and a permission asked, are events; other n
     ['event', 'turn.end', '--main', '%7'],
   ])
 })
+
+test('a session that ends for any other reason (a logout, say) hides the blocks', async ($, on) => {
+  const { runs } = engine(on)
+  await $.session.end({ reason: 'logout', sessionId: 's1', resume: { id: 's1' } })
+  expect(cli(runs)).toEqual([['detach', '--main', '%7']])
+})
+
+test('an attach that fails says why in a toast, and Claude Code goes on', async ($, on) => {
+  const { toasts } = engine(on, '%7', { exitCode: 1, stdout: '', stderr: 'tmux-workspace: the tmux server is 3.4; the workspace needs 3.8 or newer\n' })
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(toasts).toEqual(['tmux-workspace: the tmux server is 3.4; the workspace needs 3.8 or newer'])
+})
+
+test('/ws help says what /ws takes, and runs nothing', async ($, on) => {
+  const { runs } = engine(on)
+  const answer = await $.command.run(ws('help'))
+  expect(String((answer as { text?: unknown }).text)).toContain('/ws opens the menu')
+  expect(cli(runs)).toEqual([])
+})

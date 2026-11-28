@@ -3,7 +3,7 @@
 // (agy) runs `hook <event>` on its hooks; `hook.ts` reads the call, finds
 // the pane and does it.
 
-import { shellQuote } from '../../src/workspace.ts'
+import { shellQuote } from '../../src/kit.ts'
 import { isGitCommand } from '../codex/codex.ts'
 import { nameOf } from '../lib/panes.ts'
 import type { Proc } from '../lib/panes.ts'
@@ -16,7 +16,8 @@ export const ENTRY = 'tmux-workspace'
 
 /**
  * The entry: attach on SessionStart, git.change after run_command runs git,
- * turn.start on UserPromptSubmit, agent.ask on Notification, turn.end on Stop. agy waits for each, 10 s at most. Antigravity has no end
+ * turn.start on UserPromptSubmit, agent.ask on Notification, turn.end on Stop. agy waits for each, 10 s at most:
+ * the hook answers at once and does the work apart. Antigravity has no end
  * of session: the hook leaves a waiter that detaches once agy ends.
  */
 function ourEntry(hook: string): Record<string, unknown> {

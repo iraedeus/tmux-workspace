@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { canonicalEvent, ConfigError, isEventName, parseConfig, ROOT, userConfigPath } from '../src/config.ts'
+import { canonicalEvent, ConfigError, isEventName, parseConfig, userConfigPath } from '../src/config.ts'
 import { loadConfig } from '../src/load.ts'
 import { addPlugin, registryPath } from '../src/registry.ts'
 
@@ -120,7 +120,16 @@ test('the default config brings no block and names none; plugins added bring the
     assert.deepEqual(bare.config.layouts, [{ name: 'focus', key: '1', blocks: [] }])
     assert.deepEqual(bare.warnings, [])
 
-    for (const name of ['git-map', 'agents-map']) addPlugin(registryPath(env), join(ROOT, '..', name))
+    // Two plugins as plugins are written: a block each, its program in the plugin's folder.
+    const plugin = (name: string, toml: string) => {
+      const root = join(state, name)
+      mkdirSync(join(root, 'blocks'), { recursive: true })
+      writeFileSync(join(root, 'blocks', name), '#!/bin/sh\n', { mode: 0o755 })
+      writeFileSync(join(root, 'workspace.toml'), `[plugin]\nname = "${name}"\n\n[[block]]\nname = "${name}"\ncmd = "{root}/blocks/${name} --cwd {cwd}"\nfloat_cmd = "{root}/blocks/${name} --mini"\n${toml}`)
+      return root
+    }
+    addPlugin(registryPath(env), plugin('git-map', 'key = "g"\norder = 10\n'))
+    addPlugin(registryPath(env), plugin('agents-map', 'key = "a"\nplace = "left"\norder = 40\n'))
     const { config, warnings } = loadConfig(env)
     assert.deepEqual(warnings, [])
     assert.deepEqual(

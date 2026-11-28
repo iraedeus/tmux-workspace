@@ -10,13 +10,13 @@
 # A block's fields, by its name: the rest stay as the plugin has them.
 #
 # [[block]]
-# name = "agents-map"
+# name = "git-map"
 # place = "right"        # right | left | top | bottom | float | modal
 
 # A block you do not want:
 #
 # [[block]]
-# name = "agents-map"
+# name = "git-map"
 # enabled = false
 
 # Any program is a block of your own: it needs a command.

@@ -1,13 +1,72 @@
 # Changelog
 
-tmux-workspace's versions; git-map and agents-map keep their own in their
-`workspace.toml` and `.claude-plugin/plugin.json`.
+tmux-workspace's versions. The example plugins, in
+[claude-mods](https://github.com/iraedeus/claude-mods), keep their own.
 
-## Unreleased
+## 0.6.0-alpha — 2026-11-29
+
+The alpha: tmux-workspace alone, in English, checked on Claude Code, Codex
+and agy. What may still change before 1.0, and what will not: the README's
+[Alpha](README.md#alpha).
+
+For you:
+
+- The plugins live apart: git-map and agents-status are in
+  [claude-mods](https://github.com/iraedeus/claude-mods), examples that are
+  not part of tmux-workspace's releases. This repository is tmux-workspace
+  alone, and its marketplace is `tmux-workspace`: in Claude Code,
+  `/plugin marketplace add iraedeus/tmux-workspace` and
+  `/plugin install tmux-workspace@tmux-workspace`; the plugins keep their
+  names from the `iraedeus/claude-mods` marketplace (`git-map@claude-mods`).
+- The README says what the alpha is, where to get tmux 3.8, and how to make
+  a first block in a minute, with screenshots; the config's page says what of
+  TOML it reads.
+- agy waits no longer for the workspace: its hook answers in about 20 ms
+  (it took 0.4 to 0.6 s on every turn and shell command) and works apart.
+- `doctor` warns when an agent is at another version than tmux-workspace is
+  checked with ([live checks](tmux-workspace/test/live-checks.md)).
+- `hook.log` keeps a start's `source` and an end's `reason`.
+- `check` says "1 block", not "1 blocks".
+
+For plugins:
+
+- Plugin API 1 is written down: what a plugin may rely on
+  ([plugins.md](tmux-workspace/docs/plugins.md#what-a-plugin-may-rely-on)).
+  `tmux-workspace watch --path` says where the server's events file is.
+- A tmux-workspace speaks the plugin APIs from its oldest to its newest, and
+  says which side to update for a plugin out of them.
+- The code is laid out anew, and nothing changes for a plugin: the core
+  (`src/`) knows no agent by name, each adapter describes itself
+  (`adapters/<name>/adapter.ts`, listed in `adapters/index.ts`), the command
+  line is read once and each command is a module of `src/commands/`, and
+  `workspace.ts` is split by what it does ([adapters.md](tmux-workspace/docs/adapters.md#one-that-comes-with-tmux-workspace)).
+
+Fixed:
 
 - Claude Code: `/clear`, `/new` and `/resume` no longer hide the blocks.
   They end the conversation, not Claude Code, and no new session start
   came to show the blocks again. git-map's mini-map stays too.
+- Agents starting at once on one tmux server no longer fail to attach
+  ("tmux set-option: unknown value"), and `unbind` brings the look back
+  after them: binding is one at a time.
+- A Codex or agy session resumed after tmux started again attaches its own
+  pane: the pane kept for a session is used only while the agent is still in
+  it. A session's folder goes at its end, or after a week.
+- An unknown command is named as such even with no tmux server, and
+  `unbind` works with a config that does not read.
+- In a narrow window a block floats as it shows: by its key, a layout, a
+  saved or remembered layout. It used to go into its strip until the window
+  was made wide and narrow again
+  ([#1](https://github.com/iraedeus/tmux-workspace/issues/1)). A layout saved
+  in a narrow window docks its blocks in a wide one.
+- An agent started from a terminal (`launch`, or `run` outside tmux) leaves
+  what it printed last on the terminal, Claude Code's `claude --resume …`
+  say, and `launch` exits with the agent's code, not tmux's
+  ([#2](https://github.com/iraedeus/tmux-workspace/issues/2)). An argument
+  ending in `;` reaches the agent whole.
+- Two hooks at once no longer lose a line of `hook.log`.
+- The tests no longer unbind the tmux server of the person running them
+  (socket `tmux-workspace`): the borders and keys stayed gone after `npm test`.
 
 ## 0.5.0 — 2026-11-28
 

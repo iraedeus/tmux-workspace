@@ -7,11 +7,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
-import { shellQuote, WorkspaceError } from './workspace.ts'
-import type { Tmux } from './workspace.ts'
-
-/** The command each known agent starts with; another runs as its own name. */
-const AGENT_COMMAND: Readonly<Record<string, string>> = { 'claude-code': 'claude', codex: 'codex', antigravity: 'agy' }
+import { shellQuote, WorkspaceError } from './kit.ts'
+import type { Adapter } from './kit.ts'
+import type { Tmux } from './tmux.ts'
 
 /** The worktree of `branch` for the repository at `root`: beside it, the branch's `/` as `-`. */
 export function worktreeDir(root: string, branch: string): string {
@@ -50,7 +48,8 @@ function windowsIn(t: Tmux, dir: string): string[] {
   return [...new Set(ids)].filter(id => id !== '')
 }
 
-export type SpawnOptions = { branch: string; pane: string; agent?: string; command?: readonly string[]; cli: string }
+/** `adapters`: an agent with an adapter starts with the adapter's command; another runs as its own name. */
+export type SpawnOptions = { branch: string; pane: string; agent?: string; command?: readonly string[]; cli: string; adapters: readonly Adapter[] }
 
 /**
  * Makes `branch`'s worktree (a branch already there is taken as it is, a new
@@ -64,8 +63,8 @@ export function spawn(t: Tmux, o: SpawnOptions): string {
   const name = `${basename(root)}:${o.branch}`
   const agent = o.agent ?? t(['show-options', '-p', '-qv', '-t', o.pane, '@ws-var-agent']).trim()
   // An agent it knows not runs as its own name: `run` names an agent after its command.
-  const command = o.command !== undefined && o.command.length > 0 ? [...o.command] : agent === '' ? [] : [AGENT_COMMAND[agent] ?? agent]
-  if (command.length === 0) throw new WorkspaceError('spawn: which agent? The pane runs none: --agent claude-code|codex|antigravity, or -- <command>')
+  const command = o.command !== undefined && o.command.length > 0 ? [...o.command] : agent === '' ? [] : [o.adapters.find(a => a.name === agent)?.command ?? agent]
+  if (command.length === 0) throw new WorkspaceError(`spawn: which agent? The pane runs none: --agent ${o.adapters.map(a => a.name).join('|')}, or -- <command>`)
   if (existsSync(dir)) {
     const open = windowsIn(t, dir)
     if (open.length > 0) {

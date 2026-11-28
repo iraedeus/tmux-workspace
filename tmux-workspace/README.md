@@ -1,37 +1,14 @@
 # tmux-workspace
 
-Blocks around a coding agent in tmux; today the agent is Claude Code. A block
-is any program in a tmux pane: a split beside the agent, a floating window or a
-modal one over everything.
-A block comes from a plugin, a folder with a `workspace.toml`; tmux-workspace
-brings none of its own. Where blocks go, their keys and when they show by
-themselves is your config, over the plugins'. [git-map](../git-map/README.md)
-and [agents-map](../agents-map/README.md) are plugins; lazygit, btop or
-`watch pytest` are one `[[block]]` each.
+The reference: what the workspace does and every key, command and setting.
+What it is, what it needs, how to install it and a first block: the
+[README](../README.md) at the repository's root.
 
-```
-── agents-map ─────────────┬── ✳ Claude Code ───────────────────┬── git-map ───────────────
-.agents › matchers         │ ❯ Add the matcher hook and test it │ ● 241d3c4 fix: matcher hook
-ЭТАПЫ        2 из 3 приняты│                                    │ ○ 7e0c172 Merge #75
-✓ 01 hook          241d3c4 │ ● Bash(poetry run pytest -q)       │ ├─╮
-✓ 02 tests         7e0c172 │   └ 41 passed                      │ │ ○ d371cfd feat: export
-● 03 export                │                                    │ │ │
-```
-
-## What it needs
-
-- tmux 3.8 or newer: floating and modal panes, `break-pane -W`, titles in borders
-- Node.js 22.6 or newer on `PATH`
-- Claude Code run inside tmux, for the mod; other agents through `run`
-
-## Install
-
-With Claude Code: `/plugin install tmux-workspace@claude-mods`, then the
-plugins you want (`git-map@claude-mods`, `agents-map@claude-mods`). From a
-clone, for any agent: `./install.sh`, which asks before each step, and
-`tmux-workspace plugin add <folder>` for each plugin. Step by step, per agent:
-[docs/start.md](docs/start.md). Whether it all works: `tmux-workspace doctor`
-([docs/troubleshooting.md](docs/troubleshooting.md)).
+A block is any program in a tmux pane: a split beside the agent, a floating
+window or a modal one over everything. A block comes from a plugin, a folder
+with a `workspace.toml` ([docs/plugins.md](docs/plugins.md)), or from your
+config; tmux-workspace brings none of its own. Where blocks go, their keys and
+when they show by themselves is your config, over the plugins'.
 
 ## Agents from a terminal
 
@@ -39,7 +16,9 @@ clone, for any agent: `./install.sh`, which asks before each step, and
 own on the workspace's tmux server (socket `tmux-workspace`, its config
 `tmux.conf` here: tmux out of sight), so every agent shares one server;
 inside tmux, outside a terminal, or for what is no session (`codex exec`,
-`claude -p`), it runs the agent as it is. `install.sh` offers functions that
+`claude -p`), it runs the agent as it is. Once the agent ends, what it left
+on its screen is on the terminal, as without tmux (Claude Code's
+`claude --resume …`), and `launch` exits with the agent's code. `install.sh` offers functions that
 do it for `claude`, `codex` and `agy` typed in a terminal
 ([docs/start.md](docs/start.md#agents-from-a-terminal)). Run outside tmux,
 the workspace's commands talk to that server.
@@ -74,6 +53,8 @@ nothing uncommitted away with its windows; the branch stays, to merge or
 drop. agents-status's list does the same with `n`.
 
 ## Keys and mouse
+
+![The menu over Claude Code: the blocks, the layouts, saving one](../assets/menu.png)
 
 `prefix W` (`Ctrl+B`, then `Shift+W`) opens the menu. It is built each time it
 opens: `●` marks the blocks that are shown, and what it offers for the pane
@@ -159,7 +140,7 @@ blocks = []
 
 [[layout]]
 name = "both"
-blocks = ["git-map", "agents-map"]
+blocks = ["git-map", "agents"]
 ```
 
 ## Events
@@ -197,6 +178,12 @@ changes: a `[[block]]` with a block's name changes the fields it names,
 `tmux-workspace bind` applies it. How plugins bring blocks:
 [docs/plugins.md](docs/plugins.md).
 
+The config, and a plugin's `workspace.toml`, is a subset of TOML: tables,
+arrays of tables, dotted keys, strings, whole and decimal numbers, `true` and
+`false`, and arrays, on one line or several. It does not read inline tables
+(`{ … }`), multi-line strings (`"""`) or dates; each of those is an error
+that names its line, as is anything else it cannot read.
+
 ```toml
 [workspace]
 key = "W"                # prefix W opens the menu
@@ -205,7 +192,7 @@ mouse = true             # buttons in the titles, double and right click, draggi
 alt = true               # Alt+Shift+block key, Alt+1…9, Alt+Shift+W/X, Alt+`
 remember = true          # each project's last layout comes back
 narrow = 110             # below this many columns the strips float; 0 never
-start_layout = "git"     # where no layout is remembered
+start_layout = "focus"   # where no layout is remembered; none by default
 # defaults = false       # this config alone, without the default config
 border = "single"        # single | double | heavy | simple
 active = "green"         # terminal colour names: the terminal's own theme
@@ -240,9 +227,10 @@ height = "80%"
 | `enabled` | in your config: `false` takes a plugin's block out | `true` |
 
 In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{agent}` which agent
-it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{root}` the
-folder of the plugin that brought the block, and any value an adapter hands
-over (`{work}`, say). Values are quoted for the shell.
+it is (`claude-code`, `codex`, `antigravity`, or the name `run` gave it),
+`{origin}` `event` or `key`, `{root}` the folder of the plugin that brought
+the block, and any value an adapter or a command handed over with `--set`
+(`{log}`, say). Values are quoted for the shell.
 
 Colours are terminal colour names (`green`, `brightblack`, `colour111`), so the
 borders take the terminal's theme. tmux panes have no rounded corners; menus do.
@@ -259,9 +247,10 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
 - Blocks come from plugins ([docs/plugins.md](docs/plugins.md)): the ones
   `plugin add` keeps in the registry, and the config's `[[plugin]]`s. The
   config goes over them.
-- git-map's and agents-map's mods look for `@ws-cli`. When it is set, they
-  add their plugins with `plugin add`; git-map reports git as `git.change`
-  and opens no floating window of its own, agents-map hands over `work`.
+- A plugin that is also a Claude Code plugin, git-map say, may look for
+  `@ws-cli` in its mod. When it is set, git-map adds its plugin with
+  `plugin add`, reports git as `git.change` and opens no floating window of
+  its own.
 - `event` and `set` are written down per tmux server; `watch` follows them.
 
 ## Undo
@@ -279,10 +268,4 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
 
 ## Develop
 
-```
-npm test                       # the command: unit tests and a real tmux on its own socket
-claude plugin test .           # the mod
-claude plugin validate .
-```
-
-The tests never touch your tmux server: they start one on a socket of their own.
+How to run the tests: the [README](../README.md#develop).

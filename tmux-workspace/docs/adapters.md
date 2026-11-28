@@ -32,15 +32,14 @@ any language.
 
    ```sh
    tmux-workspace event turn.end --main "$TMUX_PANE"
-   tmux-workspace set --main "$TMUX_PANE" --set work=/path/repo/.agents/initializers
+   tmux-workspace set --main "$TMUX_PANE" --set log=/tmp/build.log
    ```
 
    The known events and the names any other may take are in the README's
    [Events](../README.md#events). A value handed over with `--set` is kept
    on the agent's pane (`@ws-var-<name>`): a block's `cmd` gets it as
    `{name}`, and a block that is up follows it with `watch`. What a plugin
-   reads is the plugin's to say: agents-map's `work` is in its
-   [README](../../agents-map/README.md#which-work). An agent that cannot tell an event need not:
+   reads is the plugin's to say, in its README. An agent that cannot tell an event need not:
    the block shows when its key is pressed.
 
 3. **Detach** when the agent ends:
@@ -70,11 +69,12 @@ runs the command there, attaches the pane with `--agent` (by default the
 command's name), sends `git.change` whenever the repository's HEAD, index or
 refs change, whoever changed them, and detaches when the command ends. It
 exits with the command's code. Outside tmux, it first starts a tmux session
-to do this in. `--no-git` leaves the repository unwatched.
+to do this in, and once the command ends, what it left on its screen is
+printed back to the terminal. `--no-git` leaves the repository unwatched.
 
 Ctrl+C and the other keys go to the agent; `run` stays until the agent ends.
-What `run` cannot see is what goes on inside the agent: the work of
-`.agents` it is busy with, the end of its turn. For those, an adapter has to follow the agent itself;
+What `run` cannot see is what goes on inside the agent: what it works on,
+the end of its turn. For those, an adapter has to follow the agent itself;
 `run` and such an adapter may work together, `run` for the pane and the
 repository, the agent's hooks for the rest.
 
@@ -112,7 +112,8 @@ pane, with no `TMUX` in its environment. So the hook finds Codex's pane, in
 this order, by:
 
 1. `$TMUX_PANE`, when the hook has it;
-2. the pane found before in the same session;
+2. the pane found before in the same session, while Codex's TUI is still in
+   it (after tmux started again, a resumed session is found anew);
 3. the nearest of its ancestors that runs in tmux (the TUI ran the hook);
 4. the Codex TUI working in the session's folder (the app server ran it).
    With several there, a starting session takes the newest; another call
@@ -125,8 +126,11 @@ now), then start Codex again.
 
 It then talks to the tmux server that pane is on. 3 and 4 read `/proc`, so
 on systems without it only 1 and 2 work. Each call leaves a line in
-`~/.local/state/tmux-workspace/codex/hook.log` (the last 200): the hook, the
-pane and how it was found, what it did, how long it took, and any error.
+`~/.local/state/tmux-workspace/codex/hook.log` (the last 200): the hook, a
+start's `source` and an end's `reason`, the pane and how it was found, what
+it did, how long it took, and any error. The pane found for a session is
+kept in a folder of the session's own beside the log; the folder goes at the
+session's end, or after a week.
 
 `run` and the hooks can go together, `run -- codex` for the repository's
 git.change whoever runs git, the hooks for the rest. Both attach and both
@@ -142,7 +146,9 @@ tmux-workspace adapter remove antigravity
 `install` adds one entry, `tmux-workspace`, to Antigravity's global
 `~/.gemini/config/hooks.json`, beside the other entries; `remove` takes it
 out. agy waits for each hook (10 s at most), and reads its stdout: the hook
-answers `{}`, and lets a Stop through.
+answers at once, `{}`, and lets a Stop through; the work goes on apart, in a
+process session of its own, so agy waits no longer than without the
+workspace.
 
 | agy hook | The workspace |
 |---|---|
@@ -165,8 +171,24 @@ found as for Codex, with agy's TUI for Codex's; each call leaves a line in
   tmux there is no workspace: do nothing.
 - Attach once at the start, detach once at the end. An agent with no end
   event can be wrapped by `run`, which detaches for it, or have
-  `detachAfter` (`src/detachAfter.ts`) wait for its process.
+  `detachAfter` (`adapters/lib/detachAfter.ts`) wait for its process.
 - Write files in a folder of the adapter's own, one per session, and hand
   each over once with `--set` before the event that needs it.
 - Keep to the event names of the README where they fit; name the rest after
   the agent or the plugin, as `codex.turn.end`.
+
+### One that comes with tmux-workspace
+
+An adapter in this repository is a folder in `adapters/` with an
+`adapter.ts` that describes it to the workspace (`Adapter`, in
+[`src/kit.ts`](../src/kit.ts)), and a line in
+[`adapters/index.ts`](../adapters/index.ts). The description is all the
+workspace knows of the agent: its name and command, how to tell it is on
+the machine, which of its command lines are no session (for `launch`), how
+to install and remove it (for `adapter`), setup's step, and what `doctor`
+looks at and says. What the adapters share (finding the pane, the hook
+log, the agents' `hooks.json`, `detachAfter`) is in `adapters/lib/`.
+
+From the workspace's code an adapter takes `run` (`src/cli.ts`) and the
+shared modules `src/kit.ts` and `src/tmux.ts`, nothing else; the workspace's
+code imports no adapter. `test/boundaries.spec.ts` checks both.

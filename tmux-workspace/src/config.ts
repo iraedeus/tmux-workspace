@@ -3,9 +3,9 @@
 // that quietly does nothing.
 
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 
+import { ROOT } from './kit.ts'
 import type { Plugin } from './plugins.ts'
 import { parseToml } from './toml.ts'
 import type { TomlTable, TomlValue } from './toml.ts'
@@ -372,15 +372,7 @@ export function parseConfig(text: string): Config {
   return buildConfig([], [parseToml(text)]).config
 }
 
-/** The tmux-workspace folder, which holds the default config. */
-export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-
 export const DEFAULT_CONFIG = join(ROOT, 'config.default.toml')
-
-/** tmux-workspace's state folder: layouts, the registry, the events files. */
-export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'tmux-workspace')
-}
 
 /** Where the person's config lives: $TMUX_WORKSPACE_CONFIG, else the XDG place. */
 export function userConfigPath(env: NodeJS.ProcessEnv = process.env): string {
