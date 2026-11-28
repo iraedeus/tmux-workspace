@@ -12,14 +12,15 @@ At a Claude Code prompt:
 
 ```
 /plugin marketplace add iraedeus/tmux-workspace
-/plugin install tmux-workspace@claude-mods
+/plugin install tmux-workspace@tmux-workspace
+/plugin marketplace add iraedeus/claude-mods
 /plugin install git-map@claude-mods
-/plugin install agents-map@claude-mods
 /plugin install agents-status@claude-mods
 ```
 
 Start Claude Code inside tmux. The workspace binds as the session starts, and
-git-map and agents-map add their blocks to it.
+git-map and agents-status, example plugins from
+[claude-mods](https://github.com/iraedeus/claude-mods), add their blocks to it.
 
 ### From a clone
 
@@ -27,8 +28,8 @@ For Codex, Antigravity, any other agent, or Claude Code with the keys from the
 start of tmux:
 
 ```text
-git clone git@github.com:iraedeus/tmux-workspace.git ~/Projects/claude-mods
-cd ~/Projects/claude-mods
+git clone git@github.com:iraedeus/tmux-workspace.git ~/Projects/tmux-workspace
+cd ~/Projects/tmux-workspace
 ```
 
 ```sh
@@ -42,11 +43,14 @@ server (below), and the adapter of each agent it finds (Codex, agy). `./install.
 to all; `./install.sh --undo` puts back exactly what it did. To update:
 `git pull`.
 
-Then the plugins:
+Then plugins: the examples from [claude-mods](https://github.com/iraedeus/claude-mods), cloned beside it.
+
+```text
+git clone https://github.com/iraedeus/claude-mods.git ~/Projects/claude-mods
+```
 
 ```sh
 tmux-workspace plugin add ~/Projects/claude-mods/git-map
-tmux-workspace plugin add ~/Projects/claude-mods/agents-map
 tmux-workspace plugin add ~/Projects/claude-mods/agents-status
 ```
 

@@ -6,14 +6,12 @@ block of its own: blocks come from plugins, folders with a `workspace.toml`,
 and your config places them. Adapters
 follow Claude Code, Codex, Antigravity, or any CLI run through `run`.
 
-| Folder | What |
-|---|---|
-| [`tmux-workspace/`](tmux-workspace/README.md) | the workspace: the command, the config, the adapters; no blocks |
-| [`git-map/`](git-map/README.md) | a plugin: the git graph, or a floating window of its own without the workspace |
-| [`agents-map/`](agents-map/README.md) | a plugin: the works planned in `.agents`, their stages and subtasks |
-| [`agents-status/`](agents-status/README.md) | a plugin: the agents on the tmux server, a word in each agent's border and a list to go to one |
-
-How to write a plugin: [tmux-workspace/docs/plugins.md](tmux-workspace/docs/plugins.md).
+The workspace is in [`tmux-workspace/`](tmux-workspace/README.md): the command,
+the config, the adapters. How to write a plugin:
+[tmux-workspace/docs/plugins.md](tmux-workspace/docs/plugins.md). Plugins to
+start from, the ones I use myself: [claude-mods](https://github.com/iraedeus/claude-mods), with git-map (the git
+graph) and agents-status (the agents on the tmux server, a word in each
+agent's border). They are examples, not part of tmux-workspace's releases.
 
 ## Install
 
@@ -21,17 +19,17 @@ In Claude Code, at a prompt:
 
 ```
 /plugin marketplace add iraedeus/tmux-workspace
-/plugin install tmux-workspace@claude-mods
-/plugin install git-map@claude-mods      # its block adds itself to the workspace
-/plugin install agents-map@claude-mods
-/plugin install agents-status@claude-mods
+/plugin install tmux-workspace@tmux-workspace
 ```
+
+Then plugins: the examples in [claude-mods](https://github.com/iraedeus/claude-mods#install), or a block of
+your own in your config.
 
 From a clone, for any agent:
 
 ```text
-git clone git@github.com:iraedeus/tmux-workspace.git ~/Projects/claude-mods
-cd ~/Projects/claude-mods && ./install.sh
+git clone git@github.com:iraedeus/tmux-workspace.git ~/Projects/tmux-workspace
+cd ~/Projects/tmux-workspace && ./install.sh
 ```
 
 `install.sh` asks before each step and `./install.sh --undo` puts back what
@@ -44,9 +42,7 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ```
 cd tmux-workspace && npm test   # unit tests and a real tmux on its own socket
-cd agents-map && npm test       # the same for agents-map's block
-cd agents-status && npm test    # agents-status with the workspace, on a real tmux
-claude plugin test .            # the mods, with Claude Code
+claude plugin test tmux-workspace   # the Claude Code adapter, with Claude Code
 claude plugin validate .
 ```
 

@@ -40,7 +40,7 @@ any language.
    on the agent's pane (`@ws-var-<name>`): a block's `cmd` gets it as
    `{name}`, and a block that is up follows it with `watch`. What a plugin
    reads is the plugin's to say: agents-map's `work` is in its
-   [README](../../agents-map/README.md#which-work). An agent that cannot tell an event need not:
+   [README](https://github.com/iraedeus/claude-mods/tree/main/agents-map#which-work). An agent that cannot tell an event need not:
    the block shows when its key is pressed.
 
 3. **Detach** when the agent ends:

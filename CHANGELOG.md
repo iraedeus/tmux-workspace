@@ -5,6 +5,18 @@ tmux-workspace's versions; git-map and agents-map keep their own in their
 
 ## Unreleased
 
+- The plugins live apart: git-map, agents-map and agents-status are in
+  [claude-mods](https://github.com/iraedeus/claude-mods), examples that are not
+  part of tmux-workspace's releases. This repository is tmux-workspace alone,
+  and its marketplace is `tmux-workspace`: in Claude Code,
+  `/plugin marketplace add iraedeus/tmux-workspace` and
+  `/plugin install tmux-workspace@tmux-workspace`; the plugins keep their
+  names from the `iraedeus/claude-mods` marketplace (`git-map@claude-mods`).
+- Plugin API 1 is written down: what a plugin may rely on
+  ([plugins.md](tmux-workspace/docs/plugins.md#what-a-plugin-may-rely-on)).
+  `tmux-workspace watch --path` says where the server's events file is.
+- A tmux-workspace speaks the plugin APIs from its oldest to its newest, and
+  says which side to update for a plugin out of them.
 - Claude Code: `/clear`, `/new` and `/resume` no longer hide the blocks.
   They end the conversation, not Claude Code, and no new session start
   came to show the blocks again. git-map's mini-map stays too.

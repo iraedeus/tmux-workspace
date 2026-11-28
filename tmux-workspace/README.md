@@ -5,8 +5,8 @@ is any program in a tmux pane: a split beside the agent, a floating window or a
 modal one over everything.
 A block comes from a plugin, a folder with a `workspace.toml`; tmux-workspace
 brings none of its own. Where blocks go, their keys and when they show by
-themselves is your config, over the plugins'. [git-map](../git-map/README.md)
-and [agents-map](../agents-map/README.md) are plugins; lazygit, btop or
+themselves is your config, over the plugins'. [git-map](https://github.com/iraedeus/claude-mods/tree/main/git-map)
+and [agents-map](https://github.com/iraedeus/claude-mods/tree/main/agents-map) are plugins; lazygit, btop or
 `watch pytest` are one `[[block]]` each.
 
 ```
@@ -26,8 +26,9 @@ and [agents-map](../agents-map/README.md) are plugins; lazygit, btop or
 
 ## Install
 
-With Claude Code: `/plugin install tmux-workspace@claude-mods`, then the
-plugins you want (`git-map@claude-mods`, `agents-map@claude-mods`). From a
+With Claude Code: `/plugin marketplace add iraedeus/tmux-workspace`, then
+`/plugin install tmux-workspace@tmux-workspace`, then the plugins you want
+(the examples in [claude-mods](https://github.com/iraedeus/claude-mods)). From a
 clone, for any agent: `./install.sh`, which asks before each step, and
 `tmux-workspace plugin add <folder>` for each plugin. Step by step, per agent:
 [docs/start.md](docs/start.md). Whether it all works: `tmux-workspace doctor`

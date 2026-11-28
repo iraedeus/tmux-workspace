@@ -67,17 +67,18 @@ tmux-workspace brings no block. Add plugins:
 tmux-workspace plugin add ~/Projects/claude-mods/git-map
 ```
 
-or install them in Claude Code (`/plugin install git-map@claude-mods`), whose
+(a clone of [claude-mods](https://github.com/iraedeus/claude-mods)), or install them in Claude Code
+(`/plugin install git-map@claude-mods`, from the `iraedeus/claude-mods` marketplace), whose
 mods add them when a session starts.
 
 ## Claude Code
 
 **! Claude Code: the tmux-workspace plugin is not installed.** Claude Code is
 on PATH but has no tmux-workspace: at a Claude Code prompt,
-`/plugin install tmux-workspace@claude-mods`.
+`/plugin install tmux-workspace@tmux-workspace`.
 
 **! Claude Code: tmux-workspace v installed, this copy is w.** Claude Code
-runs an older copy from its cache: `/plugin update tmux-workspace@claude-mods`,
+runs an older copy from its cache: `/plugin update tmux-workspace@tmux-workspace`,
 then a new session.
 
 ## Codex and Antigravity

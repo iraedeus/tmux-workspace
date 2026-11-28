@@ -82,10 +82,16 @@ test('every tmux-workspace command start.md and troubleshooting.md show runs, in
   const env2 = { ...env, HOME: home, CODEX_HOME: join(home, '.codex'), XDG_STATE_HOME: join(home, '.local', 'state'), XDG_CONFIG_HOME: join(home, '.config') }
   delete env2.TMUX_WORKSPACE_CONFIG
   t('-f', '/dev/null', 'new-session', '-d', '-s', 'start', 'sleep 600')
+  // The pages' plugins come from a clone of claude-mods: stand-ins of theirs, by name.
+  const mods = join(dir, 'claude-mods')
+  for (const name of ['git-map', 'agents-status']) {
+    mkdirSync(join(mods, name), { recursive: true })
+    writeFileSync(join(mods, name, 'workspace.toml'), `[plugin]\nname = "${name}"\n`)
+  }
   const ran: string[] = []
   for (const page of ['start.md', 'troubleshooting.md']) {
     for (const line of commands(readFileSync(join(ROOT, 'docs', page), 'utf8'))) {
-      const words = line.replaceAll('~/Projects/claude-mods', REPO).split(/\s+/)
+      const words = line.replaceAll('~/Projects/tmux-workspace', REPO).replaceAll('~/Projects/claude-mods', mods).split(/\s+/)
       const [cmd, ...args] = words[0] === './install.sh' ? ['sh', join(REPO, 'install.sh'), ...words.slice(1)] : [CLI, ...words.slice(1)]
       try {
         execFileSync(cmd ?? '', args, { env: env2, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -113,9 +119,6 @@ test('the links between the pages lead to files and headings that are there', ()
     join(REPO, 'README.md'),
     join(REPO, 'CHANGELOG.md'),
     join(REPO, 'tmux-workspace', 'README.md'),
-    join(REPO, 'git-map', 'README.md'),
-    join(REPO, 'agents-map', 'README.md'),
-    join(REPO, 'agents-status', 'README.md'),
     ...['start.md', 'troubleshooting.md', 'plugins.md', 'adapters.md'].map(p => join(ROOT, 'docs', p)),
   ]
   const broken: string[] = []

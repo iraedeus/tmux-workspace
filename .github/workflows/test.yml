@@ -52,15 +52,3 @@ jobs:
         env:
           TERM: xterm-256color
         run: npm test
-
-      - name: agents-map's block, against a real tmux too
-        working-directory: agents-map
-        env:
-          TERM: xterm-256color
-        run: npm test
-
-      - name: agents-status, with the workspace on a real tmux
-        working-directory: agents-status
-        env:
-          TERM: xterm-256color
-        run: npm test

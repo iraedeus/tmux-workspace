@@ -378,7 +378,7 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const DEFAULT_CONFIG = join(ROOT, 'config.default.toml')
 
 /** The marketplace this repository is to Claude Code: tmux-workspace installs as `tmux-workspace@<it>`. */
-export const MARKETPLACE = 'claude-mods'
+export const MARKETPLACE = 'tmux-workspace'
 export const CLAUDE_PLUGIN = `tmux-workspace@${MARKETPLACE}`
 
 /** tmux-workspace's state folder: layouts, the registry, the events files. */

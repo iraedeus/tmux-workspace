@@ -77,7 +77,7 @@ test('Claude Code: installed is ok; on PATH without the plugin, a warning; no Cl
   assert.equal(find(good(), /Claude Code/)?.mark, 'ok')
   const missing = find({ ...good(), claude: { onPath: true } }, /Claude Code/)
   assert.equal(missing?.mark, 'warn')
-  assert.match(missing?.fix ?? '', /\/plugin install tmux-workspace@claude-mods/)
+  assert.match(missing?.fix ?? '', /\/plugin install tmux-workspace@tmux-workspace/)
   assert.equal(find({ ...good(), claude: { onPath: false } }, /Claude Code/), undefined)
 })
 
@@ -155,7 +155,7 @@ test('Claude Code with an older tmux-workspace than this copy says to update it'
   const old = find({ ...good(), claude: { onPath: true, installed: '0.1.0' } }, /Claude Code/)
   assert.equal(old?.mark, 'warn')
   assert.match(old?.text ?? '', /0\.1\.0.*0\.4\.0/)
-  assert.match(old?.fix ?? '', /\/plugin update tmux-workspace@claude-mods/)
+  assert.match(old?.fix ?? '', /\/plugin update tmux-workspace@tmux-workspace/)
   const elsewhere = find({ ...good(), claude: { onPath: true, installed: '0.1.0', id: 'tmux-workspace@elsewhere' } }, /Claude Code/)
   assert.match(elsewhere?.fix ?? '', /\/plugin update tmux-workspace@elsewhere/)
 })
