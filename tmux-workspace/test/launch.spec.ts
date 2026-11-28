@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 import { ADAPTERS } from '../adapters/index.ts'
 import { launchPlan } from '../src/launch.ts'
+import { leftText, sessionCommands } from '../src/session.ts'
 import { SOCKET, serverArgs, TMUX_CONF } from '../src/tmux.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -33,10 +34,11 @@ test('from a terminal, an agent it knows goes into a new session on the workspac
   assert.equal(SOCKET, 'tmux-workspace')
   assert.deepEqual(launchPlan('codex', ['fix the tests'], term, {}, ADAPTERS), {
     kind: 'tmux',
-    argv: ['tmux', ...serverArgs({}), 'new-session', '-s', 'codex-42', '-c', '/w', '-e', 'CLAUDE_CODE_TMUX_TRUECOLOR=1', '--', 'codex', 'fix the tests'],
+    session: { socket: serverArgs({}), name: 'codex-42', cwd: '/w', env: ['-e', 'CLAUDE_CODE_TMUX_TRUECOLOR=1'], command: ['codex', 'fix the tests'] },
   })
   // The session's environment is every adapter's: another agent may get a window in it.
-  assert.deepEqual(launchPlan('codex', [], term, {}, ADAPTERS.filter(x => x.name === 'codex')).argv.slice(-5), ['codex-42', '-c', '/w', '--', 'codex'])
+  const alone = launchPlan('codex', [], term, {}, ADAPTERS.filter(x => x.name === 'codex'))
+  assert.deepEqual(alone.kind === 'tmux' ? alone.session.env : alone, [])
   assert.deepEqual(serverArgs({}), ['-L', 'tmux-workspace', '-f', TMUX_CONF])
   assert.deepEqual(serverArgs({ TMUX_WORKSPACE_SOCKET: 'other' }).slice(0, 2), ['-L', 'other'])
   assert.match(readFileSync(TMUX_CONF, 'utf8'), /set -g status off/)
@@ -82,4 +84,33 @@ test('launch from a terminal starts the agent in a session on the server; a plai
   execFileSync('python3', ['-I', '-c', py, CLI, 'launch', 'codex', 'hello'], { env, timeout: 10_000 })
   const panes = execFileSync('tmux', ['-L', sock, 'list-panes', '-a', '-F', '#{session_name} #{pane_start_command}'], { encoding: 'utf8' })
   assert.match(panes, /^codex-\d+ .*codex hello/m)
+})
+
+test("a session's commands: started detached at the terminal's size, its pane kept to save what it leaves, then attached", () => {
+  const [start, setup, attach] = sessionCommands({ socket: ['-L', 's'], name: 'codex-42', cwd: '/w', env: [], command: ['codex', 'a;'] }, [100, 30], '/k')
+  assert.deepEqual(start, ['-L', 's', 'new-session', '-d', '-s', 'codex-42', '-x', '100', '-y', '30', '-c', '/w', '--', 'codex', 'a\\;'])
+  assert.deepEqual(setup?.slice(0, 19), ['-L', 's', 'set-option', '-p', '-t', 'codex-42', 'remain-on-exit', 'on', ';', 'set-option', '-p', '-t', 'codex-42', 'remain-on-exit-format', '', ';', 'set-hook', '-t', 'codex-42'])
+  assert.match(setup?.[20] ?? '', /^run-shell ".*capture-pane .*> '?\/k\/screen'?.*pane_dead_status.*> '?\/k\/status'?.*kill-session/)
+  assert.deepEqual(attach, ['-L', 's', 'attach-session', '-t', 'codex-42'])
+  assert.equal(leftText('one\n\x1b[1mtwo\x1b[0m\n\x1b[0m  \n\n'), 'one\n\x1b[1mtwo\x1b[0m')
+})
+
+test('launch from a terminal: once the agent ends, what it printed is on the terminal, and its exit code is launch\'s', () => {
+  const bin = join(dir, 'bin-end')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh\necho "args: $*"\necho "Resume this session with: codex resume 42"\nexit 3\n`)
+  chmodSync(join(bin, 'codex'), 0o755)
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_WORKSPACE_SOCKET: sock, XDG_STATE_HOME: join(dir, 'state') }
+  delete env.TMUX
+  delete env.TMUX_PANE
+  // A pseudo-terminal runs the launch to its end; it prints what the terminal got, then the exit code.
+  const py = `import os,pty,sys\npid,fd=pty.fork()\nif pid==0: os.execvp(sys.argv[1],sys.argv[1:])\nout=b''\nwhile True:\n  try: b=os.read(fd,4096)\n  except OSError: break\n  if not b: break\n  out+=b\n_,st=os.waitpid(pid,0)\nsys.stdout.write(out.decode('utf8','replace'))\nsys.stdout.write('\\nEXIT %d' % os.waitstatus_to_exitcode(st))\n`
+  const got = execFileSync('python3', ['-I', '-c', py, CLI, 'launch', 'codex', 'fix it;'], { env, encoding: 'utf8', timeout: 15_000 })
+  // After tmux gave the terminal back (it leaves its screen with ?1049l): the agent's lines.
+  const after = got.slice(got.lastIndexOf('\x1b[?1049l'))
+  assert.match(after, /args: fix it;/)
+  assert.match(after, /Resume this session with: codex resume 42\x1b\[0m\r\n\nEXIT 3$/)
+  assert.match(got, /EXIT 3$/)
+  // Its session went with it: no dead pane is kept on the server.
+  assert.doesNotMatch(execFileSync('tmux', ['-L', sock, 'list-panes', '-a', '-F', '#{pane_dead}'], { encoding: 'utf8' }), /^1$/m)
 })

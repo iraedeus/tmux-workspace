@@ -16,7 +16,9 @@ when they show by themselves is your config, over the plugins'.
 own on the workspace's tmux server (socket `tmux-workspace`, its config
 `tmux.conf` here: tmux out of sight), so every agent shares one server;
 inside tmux, outside a terminal, or for what is no session (`codex exec`,
-`claude -p`), it runs the agent as it is. `install.sh` offers functions that
+`claude -p`), it runs the agent as it is. Once the agent ends, what it left
+on its screen is on the terminal, as without tmux (Claude Code's
+`claude --resume …`), and `launch` exits with the agent's code. `install.sh` offers functions that
 do it for `claude`, `codex` and `agy` typed in a terminal
 ([docs/start.md](docs/start.md#agents-from-a-terminal)). Run outside tmux,
 the workspace's commands talk to that server.

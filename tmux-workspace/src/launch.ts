@@ -7,6 +7,8 @@
 import { spawnSync } from 'node:child_process'
 
 import type { Adapter } from './kit.ts'
+import { runSession } from './session.ts'
+import type { Session } from './session.ts'
 import { serverArgs } from './tmux.ts'
 
 /** tmux's -e for every adapter's session environment, each name once. */
@@ -18,7 +20,7 @@ function sessionEnv(adapters: readonly Adapter[]): string[] {
 
 export type LaunchContext = { inTmux: boolean; isTty: boolean; cwd: string; pid: number; cli: string }
 
-export type LaunchPlan = { kind: 'plain' | 'tmux' | 'run'; argv: string[] }
+export type LaunchPlan = { kind: 'plain' | 'run'; argv: string[] } | { kind: 'tmux'; session: Session }
 
 /**
  * What launching `agent` with `args` does: runs it as it is, starts it in a
@@ -31,7 +33,7 @@ export function launchPlan(agent: string, args: readonly string[], c: LaunchCont
   if (known === undefined) return { kind: 'run', argv: [c.cli, 'run', '--agent', agent, '--', agent, ...args] }
   return {
     kind: 'tmux',
-    argv: ['tmux', ...serverArgs(env), 'new-session', '-s', `${agent}-${c.pid}`, '-c', c.cwd, ...sessionEnv(adapters), '--', agent, ...args],
+    session: { socket: serverArgs(env), name: `${agent}-${c.pid}`, cwd: c.cwd, env: sessionEnv(adapters), command: [agent, ...args] },
   }
 }
 
@@ -40,6 +42,7 @@ export function runLaunch(argv: readonly string[], cli: string, adapters: readon
   const [agent, ...args] = argv
   if (agent === undefined || agent === '') throw new Error(`launch needs an agent: tmux-workspace launch ${[...adapters.map(a => a.command), '<command>'].join('|')} [args…]`)
   const plan = launchPlan(agent, args, { inTmux: Boolean(env.TMUX), isTty: process.stdin.isTTY === true && process.stdout.isTTY === true, cwd: process.cwd(), pid: process.pid, cli }, env, adapters)
+  if (plan.kind === 'tmux') return runSession(plan.session, env)
   const [file = '', ...rest] = plan.argv
   const res = spawnSync(file, rest, { stdio: 'inherit', env })
   if (res.error !== undefined) throw new Error(`${file}: ${res.error.message}`)

@@ -69,7 +69,8 @@ runs the command there, attaches the pane with `--agent` (by default the
 command's name), sends `git.change` whenever the repository's HEAD, index or
 refs change, whoever changed them, and detaches when the command ends. It
 exits with the command's code. Outside tmux, it first starts a tmux session
-to do this in. `--no-git` leaves the repository unwatched.
+to do this in, and once the command ends, what it left on its screen is
+printed back to the terminal. `--no-git` leaves the repository unwatched.
 
 Ctrl+C and the other keys go to the agent; `run` stays until the agent ends.
 What `run` cannot see is what goes on inside the agent: what it works on,

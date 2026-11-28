@@ -53,6 +53,16 @@ Fixed:
   it. A session's folder goes at its end, or after a week.
 - An unknown command is named as such even with no tmux server, and
   `unbind` works with a config that does not read.
+- In a narrow window a block floats as it shows: by its key, a layout, a
+  saved or remembered layout. It used to go into its strip until the window
+  was made wide and narrow again
+  ([#1](https://github.com/iraedeus/tmux-workspace/issues/1)). A layout saved
+  in a narrow window docks its blocks in a wide one.
+- An agent started from a terminal (`launch`, or `run` outside tmux) leaves
+  what it printed last on the terminal, Claude Code's `claude --resume …`
+  say, and `launch` exits with the agent's code, not tmux's
+  ([#2](https://github.com/iraedeus/tmux-workspace/issues/2)). An argument
+  ending in `;` reaches the agent whole.
 - Two hooks at once no longer lose a line of `hook.log`.
 - The tests no longer unbind the tmux server of the person running them
   (socket `tmux-workspace`): the borders and keys stayed gone after `npm test`.
