@@ -1,6 +1,6 @@
 {
   "name": "tmux-workspace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Blocks around Claude Code in tmux: git-map, bg-log or any program in splits, floating and modal panes, from one config",
   "author": { "name": "iraedeus", "url": "https://github.com/iraedeus" },
   "license": "MIT",

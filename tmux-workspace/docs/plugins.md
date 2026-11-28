@@ -145,3 +145,56 @@ renamed to `.1` and starts over; a watcher reads the old part to its end
 before it goes on, so it gets every record once. Only one old part is kept: a
 watcher that falls a whole file behind (it was stopped, say) misses what was in
 between.
+
+## Writing one
+
+A block that shows the agent's events as they come, in a strip under it.
+A folder, say `~/src/events`, with two files.
+
+`workspace.toml`:
+
+```toml
+[plugin]
+name = "events"
+version = "0.1.0"
+description = "The agent's events as they come"
+api = 1
+
+[[block]]
+name = "events"
+cmd = "{root}/events {main}"
+key = "e"
+place = "bottom"
+size = 8
+```
+
+`events`, the block's program, run in its pane with the agent's pane as its
+argument:
+
+```sh
+#!/bin/sh
+# The agent's events as they come, a JSON line each.
+cli=$(tmux show-options -gqv @ws-cli)
+exec "$cli" watch --main "$1"
+```
+
+Then, once:
+
+```sh
+chmod +x ~/src/events/events
+tmux-workspace plugin add ~/src/events
+```
+
+`prefix W` then `e` (or `Alt+Shift+E`) shows it; the next `git.change` or
+`turn.end` is its first line. `tmux-workspace check` says what is wrong with a
+manifest, and `plugin add` will not add one that is wrong.
+
+A block is any program: it draws on its pane's terminal, reads its keys, and
+ends when you close it. What it may rely on:
+
+- `{root}`, `{cwd}`, `{main}`, `{agent}`, `{origin}` and the values adapters
+  hand over (`{plan}`, `{state}`, `{work}`) in its command;
+- `@ws-cli` on the server: the `tmux-workspace` command, for `watch`, `event`
+  or `set`;
+- `@ws-block` on its own pane: its block's name;
+- the data files of [formats.md](formats.md), when an adapter writes them.

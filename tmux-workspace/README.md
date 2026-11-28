@@ -3,9 +3,10 @@
 Blocks around a coding agent in tmux; today the agent is Claude Code. A block
 is any program in a tmux pane: a split beside the agent, a floating window or a
 modal one over everything.
-Which blocks there are, where they go, their keys and when they show by
-themselves is one config file. git-map and bg-log come as blocks; lazygit,
-btop or `watch pytest` are one `[[block]]` each.
+A block comes from a plugin, a folder with a `workspace.toml`; where blocks
+go, their keys and when they show by themselves is your config, over the
+plugins'. The plan and agents-map come with it, git-map and bg-log are plugins
+of their own; lazygit, btop or `watch pytest` are one `[[block]]` each.
 
 ```
 ── ✳ Claude Code ──────────────────────────────────┬── git-map ─────────────────────
@@ -39,6 +40,15 @@ your tmux config:
 
 ```
 run-shell "~/Projects/claude-mods/tmux-workspace/cli/tmux-workspace bind"
+```
+
+git-map and bg-log, installed in Claude Code the same way, add their blocks to
+the workspace when a session starts. Without Claude Code, add them by hand
+once ([docs/plugins.md](docs/plugins.md)):
+
+```sh
+tmux-workspace plugin add ~/Projects/claude-mods/git-map
+tmux-workspace plugin add ~/Projects/claude-mods/bg-log
 ```
 
 ## Other agents
@@ -292,9 +302,10 @@ commands up once they start.
 
 In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{agent}` which agent
 it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{root}` the
-folder of the plugin that brought the block, `{blocks}` the folder of the
-blocks older configs name (`{blocks}/plan`, `{blocks}/agents` still work), and any value a mod hands over (bg-log hands over `{state}`).
-Values are quoted for the shell.
+folder of the plugin that brought the block, and any value a mod hands over
+(bg-log hands over `{state}`). Values are quoted for the shell. `{blocks}` is
+the folder older configs named (`{blocks}/plan` and `{blocks}/agents` still
+run).
 
 Colours are terminal colour names (`green`, `brightblack`, `colour111`), so the
 borders take the terminal's theme. tmux panes have no rounded corners; menus do.
@@ -308,9 +319,15 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
   ([docs/adapters.md](docs/adapters.md)). The Claude Code one is this
   plugin's mod, in `adapters/claude-code`; it also answers `/ws`. `run` is
   the one for any other CLI.
-- bg-log and git-map look for `@ws-cli`. When it is set, bg-log reports a
-  background command as the `task.start` event and git-map reports git as
-  `git.change`, and neither opens its own floating window.
+- Blocks come from plugins ([docs/plugins.md](docs/plugins.md)): the bundled
+  `plugins/plan` and `plugins/agents-map`, the ones `plugin add` keeps in the
+  registry, and the config's `[[plugin]]`s. The config goes over them.
+- bg-log and git-map look for `@ws-cli`. When it is set, their mods add their
+  plugins with `plugin add`, bg-log reports a background command as the
+  `task.start` event and git-map reports git as `git.change`, and neither
+  opens its own floating window.
+- `event` and `set` are written down per tmux server; `watch` follows them, and
+  so does the plan block.
 
 ## Undo
 
@@ -319,8 +336,9 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
   `@ws-before-*`); remove the `run-shell` line if you added one.
 - `/plugin uninstall tmux-workspace`: git-map and bg-log go back to their own
   floating windows.
-- Saved layouts are in `~/.local/state/tmux-workspace/layouts`, the config in
-  `~/.config/tmux-workspace`.
+- `tmux-workspace plugin remove <name>` takes a plugin out of the registry.
+- Saved layouts, the registry (`plugins.json`) and the events are in
+  `~/.local/state/tmux-workspace`, the config in `~/.config/tmux-workspace`.
 
 ## Develop
 
