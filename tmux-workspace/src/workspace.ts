@@ -141,14 +141,14 @@ export type Context = {
   t: Tmux
   config: Config
   main: string
-  /** The folder of the bundled blocks, for `{blocks}`. */
-  blocksDir: string
 }
 
 function blockNamed(ctx: Context, name: string): Block {
   const block = ctx.config.blocks.find(b => b.name === name)
   if (block === undefined) {
-    throw new WorkspaceError(`no block "${name}" in the config (blocks: ${ctx.config.blocks.map(b => b.name).join(', ')})`)
+    const have = ctx.config.blocks.map(b => b.name)
+    const hint = have.length === 0 ? 'no blocks: add a plugin with `tmux-workspace plugin add <folder>`' : `blocks: ${have.join(', ')}`
+    throw new WorkspaceError(`no block "${name}" in the config (${hint})`)
   }
   return block
 }
@@ -204,7 +204,6 @@ function commandLine(
     main: ctx.main,
     origin,
     name: block.name,
-    blocks: ctx.blocksDir,
     root: block.root ?? '',
   })
   return { cmd, cwd }

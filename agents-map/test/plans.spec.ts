@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { parseDeps, parseGeneralPlan, parseStagePlan, parseStatus } from '../src/agents/plans.ts'
+import { parseDeps, parseGeneralPlan, parseStagePlan, parseStatus } from '../src/plans.ts'
 
 test('a status of the skills\' format: its word, and the commit in backquotes', () => {
   assert.deepEqual(parseStatus('ожидает'), { status: 'waiting' })

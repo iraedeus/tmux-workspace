@@ -1,18 +1,13 @@
 // The Claude Code adapter (docs/adapters.md), loaded as this plugin's mod:
 // attaches Claude Code's tmux pane when a session starts, detaches when it
-// ends, hands over the work of .agents Claude reads or edits, and answers /ws.
+// ends, and answers /ws.
 // Everything in tmux is done by the tmux-workspace command.
 
 import type { EngineInterface, Register } from 'claude-code'
 
-import { workOf } from './work'
-
 type $T = EngineInterface
 
 const USAGE = '/ws opens the menu; /ws <block> shows or hides a block; /ws layout <name>; /ws layouts|save|restore|list'
-
-// The work of .agents last handed over, so a run of reads in it hands it once.
-let lastWork = ''
 
 /** Claude Code's tmux pane, or '' outside tmux. */
 async function tmuxPane($: $T): Promise<string> {
@@ -54,25 +49,6 @@ export const register: Register = on => {
       // tmux is gone already.
     }
     return next(e)
-  })
-
-  // The agents-map block shows the work the agent is busy with: the one whose
-  // files in .agents it read or changed last.
-  on('classic.PostToolUse', { tool_name: /^(Read|Edit|Write|MultiEdit|NotebookEdit)$/ }, async ($, e, next) => {
-    const result = await next(e)
-    try {
-      const work = workOf(e.tool_input)
-      if (work !== undefined && work !== lastWork) {
-        const pane = await tmuxPane($)
-        if (pane !== '') {
-          const res = await ws($, ['set', '--main', pane, '--set', `work=${work}`])
-          if (res.exitCode === 0) lastWork = work
-        }
-      }
-    } catch {
-      // The block goes by the branch then.
-    }
-    return result
   })
 
   on('command.run', { command: 'ws' }, async ($, e) => {

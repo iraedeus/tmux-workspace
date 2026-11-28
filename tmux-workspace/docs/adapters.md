@@ -35,9 +35,12 @@ any language.
    tmux-workspace set --main "$TMUX_PANE" --set work=/path/repo/.agents/initializers
    ```
 
-   The known events, the names any other may take, and the files they come
-   with are in the README's [Events](../README.md#events) and in
-   [formats.md](formats.md). An agent that cannot tell an event need not:
+   The known events and the names any other may take are in the README's
+   [Events](../README.md#events). A value handed over with `--set` is kept
+   on the agent's pane (`@ws-var-<name>`): a block's `cmd` gets it as
+   `{name}`, and a block that is up follows it with `watch`. What a plugin
+   reads is the plugin's to say: agents-map's `work` is in its
+   [README](../../agents-map/README.md#which-work). An agent that cannot tell an event need not:
    the block shows when its key is pressed.
 
 3. **Detach** when the agent ends:

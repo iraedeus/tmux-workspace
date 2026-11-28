@@ -20,15 +20,19 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { press } from './agents/clicks.ts'
-import type { Click } from './agents/clicks.ts'
-import { chooseWork } from './agents/current.ts'
-import { docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './agents/panel.ts'
-import type { Canvas } from './agents/draw.ts'
-import type { Cursor } from './agents/panel.ts'
-import { loadWorks } from './agents/works.ts'
-import type { Work } from './agents/works.ts'
-import { shellQuote } from './workspace.ts'
+import { press } from './clicks.ts'
+import type { Click } from './clicks.ts'
+import { chooseWork } from './current.ts'
+import { docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker, shownStage, taskGraph } from './panel.ts'
+import type { Canvas } from './draw.ts'
+import type { Cursor } from './panel.ts'
+import { loadWorks } from './works.ts'
+import type { Work } from './works.ts'
+
+/** A word for the shell: as it is when it is safe, else in single quotes. */
+function shellQuote(s: string): string {
+  return /^[A-Za-z0-9_./%:=@+-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`
+}
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`)
@@ -270,7 +274,7 @@ function openSpec(): void {
   view(file, (at < 0 ? Math.max(0, lines.findIndex(l => word.test(l))) : at) + 1)
 }
 
-const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'agents-map', 'agents')
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'blocks', 'agents')
 
 /** This block's command line, docked or floating. */
 function selfCommand(float: boolean): string {

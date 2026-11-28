@@ -66,14 +66,6 @@ test('a folder without a good manifest is refused, and the registry stays as it 
   assert.deepEqual(readRegistry(registryPath()).map(e => e.name), ['lint'])
 })
 
-test('a plugin of a bundled one\'s name, from the registry, takes its place', () => {
-  const mine = plugin('agents-map', 'agents-map', 'a', '9.0.0')
-  run(['plugin', 'add', mine], noServer)
-  const { config } = loadConfig()
-  assert.deepEqual(config.blocks.filter(b => b.name === 'agents-map').map(b => b.root), [mine])
-  run(['plugin', 'remove', 'agents-map'], noServer)
-})
-
 test('plugins named in the config come last, and win over the registry\'s', () => {
   const mine = plugin('lint', 'lint', 'l', '2.0.0')
   writeFileSync(process.env.TMUX_WORKSPACE_CONFIG ?? '', `[[plugin]]\npath = "${mine}"\n`)
@@ -82,7 +74,7 @@ test('plugins named in the config come last, and win over the registry\'s', () =
     assert.deepEqual(config.blocks.filter(b => b.name === 'lint').map(b => b.root), [mine])
     const list = run(['plugin', 'list'], noServer)
     assert.match(list, /^lint +2\.0\.0 +config +.*lint-2\.0\.0$/m)
-    assert.match(list, /^agents-map +bundled +/m)
+    assert.doesNotMatch(list, /bundled/)
   } finally {
     rmSync(process.env.TMUX_WORKSPACE_CONFIG ?? '')
   }
@@ -122,4 +114,9 @@ test('the registry is written whole, so a reader never sees half of it', () => {
   assert.deepEqual(JSON.parse(text).version, 1)
   assert.equal(removePlugin(registryPath(), 'a1'), true)
   assert.deepEqual(readRegistry(registryPath()).filter(e => e.name.startsWith('a')).map(e => e.name), ['a2'])
+})
+
+test('with no plugin, check and a block\'s name say how to add one', () => {
+  for (const e of readRegistry(registryPath())) removePlugin(registryPath(), e.name)
+  assert.match(run(['check'], noServer), /: no blocks: add a plugin with `tmux-workspace plugin add <folder>`$/)
 })

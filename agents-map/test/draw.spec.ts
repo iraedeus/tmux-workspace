@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Canvas, drawHorizontal, drawList, drawVertical } from '../src/agents/draw.ts'
-import { graph } from '../src/agents/graph.ts'
-import type { Item } from '../src/agents/graph.ts'
-import type { Status } from '../src/agents/plans.ts'
+import { Canvas, drawHorizontal, drawList, drawVertical } from '../src/draw.ts'
+import { graph } from '../src/graph.ts'
+import type { Item } from '../src/graph.ts'
+import type { Status } from '../src/plans.ts'
 
 const item = (id: string, title: string, deps: string[], status: Status = 'waiting', layer?: number, commit?: string): Item => ({
   id,

@@ -7,17 +7,17 @@ import { dirname, isAbsolute, join } from 'node:path'
 
 import { buildConfig, ConfigError, DEFAULT_CONFIG, userConfigPath } from './config.ts'
 import type { Config } from './config.ts'
-import { BUNDLED, bundledRoots, loadPlugins } from './plugins.ts'
+import { loadPlugins } from './plugins.ts'
 import type { Plugin } from './plugins.ts'
 import { readRegistry, registryPath } from './registry.ts'
 import { parseToml } from './toml.ts'
 import type { TomlTable } from './toml.ts'
 
-/** Where the default config and the bundled plugins are: tests point elsewhere. */
-export type Sources = { defaults: string; bundled: string }
+/** Where the default config is: tests point elsewhere. */
+export type Sources = { defaults: string }
 
-/** Where a plugin came from: tmux-workspace's own, `plugin add`, or the config's `[[plugin]]`. */
-export type Source = 'bundled' | 'registry' | 'config'
+/** Where a plugin came from: `plugin add`, or the config's `[[plugin]]`. */
+export type Source = 'registry' | 'config'
 
 export type Found = { plugin: Plugin; source: Source }
 
@@ -43,14 +43,13 @@ function configPlugins(doc: TomlTable | undefined, file: string): string[] {
 }
 
 /**
- * The config in force. Plugins come from three places, in order: the bundled
- * ones, the registry, the config's `[[plugin]]`s; a later one of a name takes
- * an earlier one's place. A person's config with `[workspace] defaults =
- * false` stands alone: neither the default config nor the bundled plugins go
- * under it. `path` is the file an error is in: the person's, else the
+ * The config in force. tmux-workspace brings no plugin of its own: plugins
+ * come from the registry, then the config's `[[plugin]]`s; a later one of a
+ * name takes an earlier one's place. A person's config with `[workspace]
+ * defaults = false` stands alone: the default config does not go under it. `path` is the file an error is in: the person's, else the
  * default. Warnings are what was left out and why: a broken plugin, a clash.
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env, sources: Sources = { defaults: DEFAULT_CONFIG, bundled: BUNDLED }): {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, sources: Sources = { defaults: DEFAULT_CONFIG }): {
   config: Config
   path: string
   warnings: string[]
@@ -73,7 +72,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, sources: Source
       byName.set(plugin.name, { plugin, source })
     }
   }
-  if (!alone) take(bundledRoots(sources.bundled), 'bundled')
   take(
     readRegistry(registryPath(env)).map(e => e.root),
     'registry',

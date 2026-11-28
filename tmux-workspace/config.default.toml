@@ -4,8 +4,7 @@
 # writes one), goes over this one: name in it only what you change.
 # `tmux-workspace bind` applies a change.
 #
-# In `cmd`:  {blocks} the folder of the bundled blocks,  {cwd} the agent's
-# folder,  {main} the agent's pane,  {agent} which agent (claude-code, codex),
+# In `cmd`:  {cwd} the agent's folder,  {main} the agent's pane,  {agent} which agent (claude-code, codex),
 # {origin} `event` when an event showed the block and `key` when you did,
 # {root} the folder of the plugin that brought the block (docs/plugins.md),
 # {name} any value an adapter handed over (the work of .agents as {work}).
@@ -19,21 +18,17 @@ active = "green"       # terminal colour names: the colours come from the termin
 inactive = "brightblack"
 menu_border = "rounded"
 
-# Blocks come from plugins (docs/plugins.md): agents-map is bundled
-# (plugins/), git-map adds itself when its Claude Code mod starts, or
-# `tmux-workspace plugin add <folder>` adds a plugin. Blocks with the
-# same place share one strip, stacked by `order`. Your config changes a block
-# by its name like any other.
+# tmux-workspace brings no block of its own: blocks come from plugins
+# (docs/plugins.md). A plugin's Claude Code mod adds it when a session starts,
+# or `tmux-workspace plugin add <folder>` does. Blocks with the same place
+# share one strip, stacked by `order`. Your config changes a block by its
+# name, or adds one of its own.
 
 # Layouts: the menu's 1 to 9, `/ws layout <name>` from the prompt.
 
 [[layout]]
 name = "focus"
 blocks = []
-
-[[layout]]
-name = "git"
-blocks = ["git-map"]
 
 # Any program is a block. With lazygit installed:
 #

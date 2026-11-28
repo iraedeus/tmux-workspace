@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { chooseWork, currentNode, currentStage } from '../src/agents/current.ts'
-import type { State } from '../src/agents/graph.ts'
-import type { Status } from '../src/agents/plans.ts'
-import type { Stage, Work } from '../src/agents/works.ts'
+import { chooseWork, currentNode, currentStage } from '../src/current.ts'
+import type { State } from '../src/graph.ts'
+import type { Status } from '../src/plans.ts'
+import type { Stage, Work } from '../src/works.ts'
 
 const stage = (id: string, status: Status): Stage => ({ id, name: `${id}-x`, title: 'x', status: { status }, deps: [], subtasks: [], layers: [] })
 const work = (name: string, stages: Stage[] = []): Work => ({ name, dir: `/r/.agents/${name}`, stages })

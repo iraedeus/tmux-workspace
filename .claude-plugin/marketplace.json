@@ -13,6 +13,10 @@
     {
       "name": "tmux-workspace",
       "source": "./tmux-workspace"
+    },
+    {
+      "name": "agents-map",
+      "source": "./agents-map"
     }
   ]
 }

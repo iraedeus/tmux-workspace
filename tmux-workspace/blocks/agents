@@ -1,4 +1,0 @@
-#!/bin/sh
-# Kept for configs that name {blocks}/agents: the block is the agents-map plugin's now.
-here=$(dirname "$(readlink -f "$0")")
-exec "$here/../plugins/agents-map/agents" "$@"

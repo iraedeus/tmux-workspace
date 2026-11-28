@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { press } from '../src/agents/clicks.ts'
-import type { Target } from '../src/agents/draw.ts'
+import { press } from '../src/clicks.ts'
+import type { Target } from '../src/draw.ts'
 
 const at = (spots: Record<string, Target>) => (x: number, y: number) => spots[`${x},${y}`]
 

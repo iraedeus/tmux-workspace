@@ -103,7 +103,6 @@ options:
   --quiet             answer on the tmux status line (the menu uses it)`
 
 export const CLI = join(ROOT, 'cli', 'tmux-workspace')
-const BLOCKS = join(ROOT, 'blocks')
 /** What `init` writes: a short config of examples, over the default one. */
 const INIT_CONFIG = join(ROOT, 'config.init.toml')
 
@@ -330,7 +329,10 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
   const { config, path, warnings } = loadConfig()
   if (command === 'keys') return keysText(config)
   if (command === 'check') {
-    const head = `${path}: ${config.blocks.length} blocks, ${config.blocks.map(b => b.name).join(', ')}`
+    const head =
+      config.blocks.length === 0
+        ? `${path}: no blocks: add a plugin with \`tmux-workspace plugin add <folder>\``
+        : `${path}: ${config.blocks.length} blocks, ${config.blocks.map(b => b.name).join(', ')}`
     return warnings.length === 0 ? head : [head, 'left out:', ...warnings.map(w => `  ${w}`)].join('\n')
   }
   if (command === 'bind') {
@@ -339,7 +341,7 @@ export function run(argv: readonly string[], t: Tmux = runner()): string {
   }
   if (command === 'unbind') return unbind(t) ? 'the look and the key are back as they were' : 'nothing was bound'
 
-  const ctx: Context = { t, config, main: mainPane(t, args.main, args.pane), blocksDir: BLOCKS }
+  const ctx: Context = { t, config, main: mainPane(t, args.main, args.pane) }
   const target = () => args.pane ?? panes(t, ctx.main).find(p => p.isActive)?.id ?? ctx.main
   const block = () => {
     const name = rest[0]

@@ -146,30 +146,31 @@ test('a key a later layer gives wins over an earlier layer\'s, with a warning', 
 })
 
 test('loadConfig: the plugins, the default config, the person\'s over them; defaults = false stands alone', () => {
-  const plugins = join(dir, 'bundled')
+  const plugins = join(dir, 'found')
   mkdirSync(join(plugins, 'git-map'), { recursive: true })
   writeFileSync(join(plugins, 'git-map', 'workspace.toml'), GITMAP)
   const defaults = join(dir, 'default.toml')
   writeFileSync(defaults, '[workspace]\nnarrow = 90\n[[layout]]\nname = "git"\nblocks = ["git-map"]')
   const mine = join(dir, 'mine.toml')
-  const where = { defaults, bundled: plugins }
+  const where = { defaults }
+  const withGitMap = `[[plugin]]\npath = "${join(plugins, 'git-map')}"\n`
 
-  writeFileSync(mine, '[[block]]\nname = "git-map"\nplace = "left"')
+  writeFileSync(mine, `${withGitMap}[[block]]\nname = "git-map"\nplace = "left"`)
   const layered = loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: mine }, where)
   assert.equal(layered.path, mine)
   assert.equal(layered.config.look.narrow, 90)
   assert.deepEqual(layered.config.blocks.map(b => [b.name, b.place, b.root]), [['git-map', 'left', join(plugins, 'git-map')]])
   assert.deepEqual(layered.config.layouts.map(l => l.name), ['git'])
 
-  writeFileSync(mine, '[workspace]\ndefaults = false\n[[block]]\nname = "side"\ncmd = "sleep 1"')
+  writeFileSync(mine, `[workspace]\ndefaults = false\n${withGitMap}[[block]]\nname = "side"\ncmd = "sleep 1"`)
   const alone = loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: mine }, where)
   assert.equal(alone.config.look.narrow, 110)
-  assert.deepEqual(alone.config.blocks.map(b => b.name), ['side'])
+  assert.deepEqual(alone.config.blocks.map(b => b.name), ['git-map', 'side'])
   assert.deepEqual(alone.config.layouts, [])
 
   const none = loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: join(dir, 'nowhere.toml') }, where)
   assert.equal(none.path, defaults)
-  assert.deepEqual(none.config.blocks.map(b => b.name), ['git-map'])
+  assert.deepEqual(none.config.blocks, [], 'no plugin of its own: no block')
 
   writeFileSync(mine, '[workspace]\nnarrow = "wide"')
   assert.throws(() => loadConfig({ XDG_STATE_HOME: join(dir, 'no-state'), TMUX_WORKSPACE_CONFIG: mine }, where), (err: unknown) => err instanceof ConfigError && err.message.startsWith(`${mine}: [workspace].narrow`))

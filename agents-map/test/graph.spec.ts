@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { graph } from '../src/agents/graph.ts'
-import type { Item } from '../src/agents/graph.ts'
-import type { Status } from '../src/agents/plans.ts'
+import { graph } from '../src/graph.ts'
+import type { Item } from '../src/graph.ts'
+import type { Status } from '../src/plans.ts'
 
 const item = (id: string, deps: string[], status: Status = 'waiting', layer?: number): Item => ({
   id,

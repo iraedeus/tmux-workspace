@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { Canvas } from '../src/agents/draw.ts'
-import { DOCKED_KEYS, FLOAT_KEYS, defaultCursor, docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker } from '../src/agents/panel.ts'
-import type { Status, Subtask } from '../src/agents/plans.ts'
-import type { Stage, Work } from '../src/agents/works.ts'
+import type { Canvas } from '../src/draw.ts'
+import { DOCKED_KEYS, FLOAT_KEYS, defaultCursor, docked, enterTasks, floating, leaveTasks, moveCursor, moveStage, moveTask, picked, picker } from '../src/panel.ts'
+import type { Status, Subtask } from '../src/plans.ts'
+import type { Stage, Work } from '../src/works.ts'
 
 const plain = (c: Canvas) => c.lines(false).map(l => l.trimEnd())
 const pad = (left: string, right: string, width = 44) => `${left}${' '.repeat(width - Array.from(left).length - Array.from(right).length)}${right}`

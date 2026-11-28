@@ -3,10 +3,11 @@
 Blocks around a coding agent in tmux; today the agent is Claude Code. A block
 is any program in a tmux pane: a split beside the agent, a floating window or a
 modal one over everything.
-A block comes from a plugin, a folder with a `workspace.toml`; where blocks
-go, their keys and when they show by themselves is your config, over the
-plugins'. agents-map comes with it, git-map is a plugin of its own; lazygit,
-btop or `watch pytest` are one `[[block]]` each.
+A block comes from a plugin, a folder with a `workspace.toml`; tmux-workspace
+brings none of its own. Where blocks go, their keys and when they show by
+themselves is your config, over the plugins'. [git-map](../git-map/README.md)
+and [agents-map](../agents-map/README.md) are plugins; lazygit, btop or
+`watch pytest` are one `[[block]]` each.
 
 ```
 ── agents-map ─────────────┬── ✳ Claude Code ───────────────────┬── git-map ───────────────
@@ -142,42 +143,6 @@ A block may look different while it floats: `float_cmd` runs instead of `cmd`
 then. git-map's floating view is its mini-map, branches and hashes without
 the subjects; docked, it is the full graph again.
 
-## The agents-map block
-
-The works planned in the repository's `.agents`, as the `stage-pipeline`
-skills keep them: the general plan's stages, a level a row, and the subtasks
-of one stage, layer by layer. ✓ done, ● in progress, ◌ ready (all it depends
-on is done), ○ waiting, ✗ cancelled; a stage or subtask that is done shows its
-commit. An edge is drawn only where no other path already gives it.
-
-`a` shows it in a strip on the left: each layer of the stage under its
-heading (its title from the plan, done of all), its subtasks a row each on a
-guide, parallel ones bracketed. ↑↓ walk the graph the cursor is in; → goes
-into the subtasks of the stage on the cursor, ← back to the stages. `enter`
-shows the plan rendered in Typora (or `$AGENTS_MAP_VIEWER`, given the file),
-`e` edits it at the node's line in `$EDITOR` in a popup, `s` shows the spec
-of the subtask's layer, `f` floats the block (both graphs across, ←→ the
-subtasks, ↑↓ the stages) or docks it, `w` picks another work, `q` closes it.
-The cursor is bold and underlined, with no background, so it reads in any
-theme. With the mouse, a click puts the cursor on a stage or a subtask (or a
-work in the list), a double click shows its plan as `enter` does (or pins the
-work), and the wheel walks as ↑↓; the block takes the mouse, so tmux does not
-copy the word under a double click.
-
-Started by hand, outside the config, it floats and docks itself: `f` opens a
-floating pane in the middle, which its borders resize, and docks back into a
-split beside the agent:
-
-```sh
-tmux split-window -h -l 46 "$PLUGIN/plugins/agents-map/agents --cwd $PWD --pane $TMUX_PANE"
-```
-
-It shows the work you pinned with `w`, else the one the agent last opened a
-plan of (the Claude Code adapter hands it over as `work`, see
-[docs/formats.md](docs/formats.md)), else the one the branch names, else the
-one whose plans changed last. It reads the format of the skills
-(`**Статус:**`, `**Зависит:**`, `**Слой N:**`) and the plans written before it.
-
 ## Narrow windows
 
 Below `[workspace].narrow` columns (110 by default, 0 never) the strips float,
@@ -224,8 +189,8 @@ it in `show`. Older configs' names still read: `task`, `git`, `plan`, and
 tmux-workspace event build.failed --set log=/tmp/build.log   # {log} in the block's cmd
 ```
 
-What an adapter hands over for agents-map (`work`) is in
-[docs/formats.md](docs/formats.md).
+What an adapter hands over with `set` reaches blocks as `{name}` in their
+command, and through `watch` while they are up ([docs/adapters.md](docs/adapters.md)).
 
 ## Config
 
@@ -247,7 +212,7 @@ alt = true               # Alt+Shift+block key, Alt+1…9, Alt+Shift+W/X, Alt+`
 remember = true          # each project's last layout comes back
 narrow = 110             # below this many columns the strips float; 0 never
 start_layout = "git"     # where no layout is remembered
-# defaults = false       # this config alone: no default config, no bundled plugins
+# defaults = false       # this config alone, without the default config
 border = "single"        # single | double | heavy | simple
 active = "green"         # terminal colour names: the terminal's own theme
 inactive = "brightblack"
@@ -283,8 +248,7 @@ height = "80%"
 In `cmd`: `{cwd}` the agent's folder, `{main}` its pane, `{agent}` which agent
 it is (`claude-code`, `codex`), `{origin}` `event` or `key`, `{root}` the
 folder of the plugin that brought the block, and any value an adapter hands
-over (`{work}`). Values are quoted for the shell. `{blocks}` is the folder
-older configs named (`{blocks}/agents` still runs).
+over (`{work}`, say). Values are quoted for the shell.
 
 Colours are terminal colour names (`green`, `brightblack`, `colour111`), so the
 borders take the terminal's theme. tmux panes have no rounded corners; menus do.
@@ -298,12 +262,12 @@ borders take the terminal's theme. tmux panes have no rounded corners; menus do.
   ([docs/adapters.md](docs/adapters.md)). The Claude Code one is this
   plugin's mod, in `adapters/claude-code`; it also answers `/ws`. `run` is
   the one for any other CLI.
-- Blocks come from plugins ([docs/plugins.md](docs/plugins.md)): the bundled
-  `plugins/agents-map`, the ones `plugin add` keeps in the
-  registry, and the config's `[[plugin]]`s. The config goes over them.
-- git-map looks for `@ws-cli`. When it is set, its mod adds its plugin with
-  `plugin add`, reports git as `git.change`, and opens no floating window of
-  its own.
+- Blocks come from plugins ([docs/plugins.md](docs/plugins.md)): the ones
+  `plugin add` keeps in the registry, and the config's `[[plugin]]`s. The
+  config goes over them.
+- git-map's and agents-map's mods look for `@ws-cli`. When it is set, they
+  add their plugins with `plugin add`; git-map reports git as `git.change`
+  and opens no floating window of its own, agents-map hands over `work`.
 - `event` and `set` are written down per tmux server; `watch` follows them.
 
 ## Undo

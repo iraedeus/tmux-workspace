@@ -3,10 +3,10 @@
 // A plugin that is broken or gone is a warning, so one bad plugin does not
 // take the workspace down with it.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ConfigError, parseBlock, ROOT } from './config.ts'
+import { ConfigError, parseBlock } from './config.ts'
 import { parseToml } from './toml.ts'
 import type { TomlTable, TomlValue } from './toml.ts'
 
@@ -99,18 +99,4 @@ export function loadPlugins(roots: readonly string[]): { plugins: Plugin[]; warn
     }
   }
   return { plugins, warnings }
-}
-
-/** The folder of the plugins that come with tmux-workspace. */
-export const BUNDLED = join(ROOT, 'plugins')
-
-/** The bundled plugins' folders: each folder of `plugins/` with a manifest, by name. */
-export function bundledRoots(dir: string = BUNDLED): string[] {
-  let names: string[]
-  try {
-    names = readdirSync(dir).sort()
-  } catch {
-    return []
-  }
-  return names.map(n => join(dir, n)).filter(d => existsSync(join(d, MANIFEST)))
 }

@@ -3,7 +3,8 @@
 A plugin is a folder with a `workspace.toml`: it names the plugin and the
 blocks it brings. The workspace reads the plugins' blocks first, then the
 default config over them, then your config over that. The core knows nothing
-of any one block: git-map and agents-map are plugins like any other.
+of any one block, and brings none: git-map and agents-map are plugins like
+any other.
 
 ## The manifest
 
@@ -38,11 +39,11 @@ plugin out rather than guess at it.
 
 ## Where plugins come from
 
-From three places, in this order; a plugin of a name an earlier place had
-takes its place, so a copy of your own replaces a bundled one:
+From two places: the registry, then your config. A plugin your config names
+takes the place of the registry's plugin of that name, so a copy of your own
+wins:
 
-1. **Bundled**: the folders of tmux-workspace's `plugins/`: `agents-map`.
-2. **The registry**, which `plugin add` keeps
+1. **The registry**, which `plugin add` keeps
    (`~/.local/state/tmux-workspace/plugins.json`, or under `$XDG_STATE_HOME`):
 
    ```sh
@@ -56,16 +57,15 @@ takes its place, so a copy of your own replaces a bundled one:
    time a session starts, from wherever its harness keeps it now (a new
    version in Claude Code's cache, say). On a tmux server the workspace is
    bound on, a change binds it again: the new block's key works at once.
-3. **Your config**, by folder:
+2. **Your config**, by folder:
 
    ```toml
    [[plugin]]
    path = "~/src/my-block"      # ~ is home; a relative path is from the config's folder
    ```
 
-A config with `defaults = false` in `[workspace]` stands alone: neither the
-default config nor the bundled plugins go under it; the registry's and its
-own still do.
+A config with `defaults = false` in `[workspace]` stands alone: the default
+config does not go under it; the plugins still do.
 
 ## How your config changes a plugin's block
 
@@ -195,4 +195,4 @@ ends when you close it. What it may rely on:
 - `@ws-cli` on the server: the `tmux-workspace` command, for `watch`, `event`
   or `set`;
 - `@ws-block` on its own pane: its block's name;
-- the data files of [formats.md](formats.md), when an adapter writes them.
+- what adapters hand over with `set` ([adapters.md](adapters.md)).

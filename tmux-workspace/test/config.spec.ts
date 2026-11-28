@@ -111,30 +111,23 @@ test('a typo is an error naming the key, not a block that does nothing', () => {
   }
 })
 
-test('with git-map added, the default config and the bundled plugins give the blocks and layouts as before', () => {
+test('the default config brings no block and names none; plugins added bring theirs', () => {
   const state = mkdtempSync(join(tmpdir(), 'ws-default-'))
   const env = { TMUX_WORKSPACE_CONFIG: '/nowhere/config.toml', XDG_STATE_HOME: state }
   try {
     const bare = loadConfig(env)
-    assert.deepEqual(bare.config.blocks.map(b => b.name), ['agents-map'])
-    assert.deepEqual(bare.config.layouts.map(l => [l.name, l.blocks]), [['focus', []], ['git', []]])
-    assert.match(bare.warnings.join('\n'), /\[\[layout\]\] "git": no block "git-map" \(its plugin is not there\)/)
+    assert.deepEqual(bare.config.blocks, [])
+    assert.deepEqual(bare.config.layouts, [{ name: 'focus', key: '1', blocks: [] }])
+    assert.deepEqual(bare.warnings, [])
 
-    addPlugin(registryPath(env), join(ROOT, '..', 'git-map'))
+    for (const name of ['git-map', 'agents-map']) addPlugin(registryPath(env), join(ROOT, '..', name))
     const { config, warnings } = loadConfig(env)
     assert.deepEqual(warnings, [])
     assert.deepEqual(
-      config.blocks.map(b => [b.name, b.place, b.eventPlace, b.key, b.floatCmd !== undefined, b.plugin]),
+      config.blocks.map(b => [b.name, b.place, b.key, b.floatCmd !== undefined, b.plugin]),
       [
-        ['git-map', 'right', undefined, 'g', true, 'git-map'],
-        ['agents-map', 'left', undefined, 'a', true, 'agents-map'],
-      ],
-    )
-    assert.deepEqual(
-      config.layouts.map(l => [l.key, l.name, l.blocks]),
-      [
-        ['1', 'focus', []],
-        ['2', 'git', ['git-map']],
+        ['git-map', 'right', 'g', true, 'git-map'],
+        ['agents-map', 'left', 'a', true, 'agents-map'],
       ],
     )
     for (const b of config.blocks) {
