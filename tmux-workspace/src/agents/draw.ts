@@ -47,6 +47,7 @@ export class Canvas {
   }
 
   put(x: number, y: number, text: string, style: Style = 'plain'): void {
+    if (y < 0) return
     while (y >= this.rows.length) this.addRow()
     const row = this.rows[y] ?? []
     let at = x

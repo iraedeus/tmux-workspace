@@ -1,0 +1,186 @@
+// What the agents-map block shows: the docked panel (stages and the subtasks
+// of one stage, a level a row) and the floating window (both a level a
+// column), the cursor on a node, and the list of works to pick from. Pure:
+// the block hands it the works and the cursor, and writes the lines.
+
+import { currentNode, currentStage } from './current.ts'
+import { Canvas, cut, drawHorizontal, drawVertical, GLYPH } from './draw.ts'
+import type { Drawing, Style } from './draw.ts'
+import { graph } from './graph.ts'
+import type { Graph, Item, Node } from './graph.ts'
+import type { Stage, Work } from './works.ts'
+
+/** The node the cursor is on: a stage, or a subtask of it. */
+export type Cursor = { stage: string; task?: string }
+
+export type View = {
+  works: readonly Work[]
+  work?: Work
+  /** The work was pinned by hand. */
+  pinned: boolean
+  cursor?: Cursor
+  /** Shown instead of what the cursor is on, once. */
+  message?: string
+}
+
+/** A stage's short name: its folder without the number, else its title. */
+export function stageName(s: Stage): string {
+  return s.name?.replace(/^\d+-/, '') || s.title
+}
+
+export function stageGraph(work: Work): Graph {
+  return graph(work.stages.map<Item>(s => ({ id: s.id, title: stageName(s), status: s.status, deps: s.deps })))
+}
+
+export function taskGraph(stage: Stage): Graph {
+  const layerOf = new Map(stage.layers.flatMap(l => l.ids.map(id => [id, l.n] as const)))
+  return graph(
+    stage.subtasks.map<Item>(t => {
+      const layer = layerOf.get(t.id)
+      return { id: t.id, title: t.title, status: t.status, deps: t.deps, ...(layer === undefined ? {} : { layer }) }
+    }),
+  )
+}
+
+/** Nodes in the order they are drawn: by level, then side by side. */
+function drawn(g: Graph): Node[] {
+  return g.levels.flat()
+}
+
+/** A work of one plan and no stages of its own shows no stage graph. */
+function isSmall(work: Work): boolean {
+  return work.stages.length === 1 && work.stages[0]?.id === ''
+}
+
+export function defaultCursor(work: Work): Cursor | undefined {
+  const stage = currentStage(work)
+  if (stage === undefined) return undefined
+  const task = currentNode(drawn(taskGraph(stage)))
+  return task === undefined ? { stage: stage.id } : { stage: stage.id, task: task.id }
+}
+
+/** The stage the cursor shows the subtasks of. */
+export function shownStage(work: Work, cursor: Cursor | undefined): Stage | undefined {
+  return work.stages.find(s => s.id === cursor?.stage) ?? currentStage(work)
+}
+
+/**
+ * The cursor `delta` nodes on in the docked panel: down the stages, then
+ * down the subtasks of the stage it last stood on.
+ */
+export function moveCursor(work: Work, cursor: Cursor | undefined, delta: number): Cursor | undefined {
+  const at = cursor ?? defaultCursor(work)
+  const stage = shownStage(work, at)
+  if (stage === undefined) return at
+  const order: Cursor[] = [
+    ...(isSmall(work) ? [] : drawn(stageGraph(work)).map(n => ({ stage: n.id }))),
+    ...drawn(taskGraph(stage)).map(n => ({ stage: stage.id, task: n.id })),
+  ]
+  const i = order.findIndex(c => c.stage === at?.stage && c.task === at?.task)
+  return order[Math.max(0, Math.min(order.length - 1, (i < 0 ? 0 : i) + delta))] ?? at
+}
+
+const WORD: Record<Node['state'], string> = { done: 'принято', in_progress: 'в работе', ready: 'можно начинать', waiting: 'ждёт', cancelled: 'отменено' }
+
+/** One line about the node: its id, title and state, what it waits for, its commit. */
+export function describe(g: Graph, id: string): string {
+  const n = g.nodes.find(x => x.id === id)
+  if (n === undefined) return ''
+  const states = new Map(g.nodes.map(x => [x.id, x.state]))
+  const waits = n.deps.filter(d => states.get(d) !== 'done' && states.get(d) !== 'cancelled')
+  const commit = n.status.commit === undefined ? '' : ` ${n.status.commit}${n.status.missing === true ? ' (нет в git)' : ''}`
+  return `${n.id} ${n.title} · ${WORD[n.state]}${n.state === 'waiting' && waits.length > 0 ? ` ${waits.join(', ')}` : ''}${n.state === 'done' ? commit : ''}`
+}
+
+function counted(g: Graph): string {
+  return `${g.nodes.filter(n => n.state === 'done').length} из ${g.nodes.length} приняты`
+}
+
+function row(c: Canvas, y: number, left: string, leftStyle: Style, right = '', rightStyle: Style = 'faint'): void {
+  c.put(0, y, cut(left, c.width - (right === '' ? 0 : right.length + 1)), leftStyle)
+  if (right !== '') c.put(c.width - right.length, y, right, rightStyle)
+}
+
+function rule(c: Canvas, y: number): void {
+  c.put(0, y, '─'.repeat(c.width), 'line')
+}
+
+/** The rows `[top, top + n)` of a drawing that keep row `y` in view. */
+function windowOn(total: number, n: number, y: number): number {
+  return Math.max(0, Math.min(y - Math.floor(n / 2), total - n))
+}
+
+/** Copies `n` rows of a drawing into `c` at row `at`, scrolled to keep `focus` in view, the cursor marked. */
+function place(c: Canvas, d: Drawing, at: number, n: number, focus: string | undefined, mark: string | undefined): void {
+  const target = focus === undefined ? undefined : d.at.get(focus)
+  const top = windowOn(d.canvas.height, n, target?.y ?? 0)
+  const m = mark === undefined ? undefined : d.at.get(mark)
+  if (m !== undefined) d.canvas.mark(m.y, m.x, m.x + m.w)
+  const part = new Canvas(d.canvas.width)
+  for (let y = top; y < Math.min(d.canvas.height, top + n); y++) part.rows.push(d.canvas.rows[y] ?? [])
+  c.blit(part, 0, at)
+}
+
+export const DOCKED_KEYS = '↑↓  enter план  s спека  f окно  w работа'
+
+function header(c: Canvas, view: View): void {
+  row(c, 0, `.agents › ${view.work?.name ?? ''}`, 'accent', view.pinned ? 'закреплена' : '')
+  rule(c, 1)
+}
+
+function nothing(c: Canvas, view: View, keys: string): Canvas {
+  header(c, view)
+  row(c, 2, view.works.length === 0 ? 'В .agents нет планов работ.' : 'У работы нет этапов.', 'dim')
+  row(c, c.height - 1, keys, 'faint')
+  return c
+}
+
+/**
+ * The docked panel, `width` by `height`: the stages a level a row, the
+ * subtasks of the stage the cursor is on, what the cursor is on, the keys.
+ * When it does not fit, the plain │ rows go first, then both graphs scroll to
+ * keep the cursor in view.
+ */
+export function docked(view: View, width: number, height: number): Canvas {
+  const c = new Canvas(width, Math.max(1, height))
+  const work = view.work
+  const cursor = work === undefined ? undefined : (view.cursor ?? defaultCursor(work))
+  const stage = work === undefined ? undefined : shownStage(work, cursor)
+  if (work === undefined || stage === undefined) return nothing(c, view, DOCKED_KEYS)
+
+  const small = isSmall(work)
+  const sg = stageGraph(work)
+  const tg = taskGraph(stage)
+  const meta = (n: Node) => (n.state === 'done' && n.status.commit !== undefined ? `${n.status.commit}${n.status.missing === true ? '?' : ''}` : undefined)
+  const fixed = small ? 6 : 8
+  const room = Math.max(0, height - fixed)
+  let sd = small ? undefined : drawVertical(sg, width, { meta })
+  let td = drawVertical(tg, width, { meta })
+  if ((sd?.canvas.height ?? 0) + td.canvas.height > room) {
+    sd = small ? undefined : drawVertical(sg, width, { meta, compact: true })
+    td = drawVertical(tg, width, { meta, compact: true })
+  }
+  const sh = sd?.canvas.height ?? 0
+  const fits = sh + td.canvas.height <= room
+  const stageRows = fits ? sh : Math.min(sh, Math.max(3, Math.floor(room * 0.4)))
+  const taskRows = Math.max(0, room - stageRows)
+
+  header(c, view)
+  let y = 2
+  if (sd !== undefined) {
+    row(c, y++, 'ЭТАПЫ', 'label', counted(sg))
+    place(c, sd, y, stageRows, stage.id, cursor?.task === undefined ? stage.id : undefined)
+    y += stageRows
+    rule(c, y++)
+  }
+  row(c, y++, small ? 'ПЛАН' : `ЭТАП ${stage.id} · ${stageName(stage).toUpperCase()}`, 'label', tg.nodes.length === 0 ? '' : counted(tg))
+  if (tg.nodes.length === 0) row(c, y, stage.plan === undefined ? 'Плана этапа ещё нет.' : 'В плане этапа нет подзадач.', 'dim')
+  else place(c, td, y, taskRows, cursor?.task, cursor?.task)
+
+  rule(c, height - 3)
+  const about = cursor?.task === undefined ? describe(sg, stage.id) : describe(tg, cursor.task)
+  row(c, height - 2, view.message ?? about, view.message === undefined ? 'plain' : 'warn')
+  row(c, height - 1, DOCKED_KEYS, 'faint')
+  c.rows.length = Math.max(1, height)
+  return c
+}

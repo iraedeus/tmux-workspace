@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import type { Canvas } from '../src/agents/draw.ts'
+import { DOCKED_KEYS, defaultCursor, docked, moveCursor } from '../src/agents/panel.ts'
+import type { Status, Subtask } from '../src/agents/plans.ts'
+import type { Stage, Work } from '../src/agents/works.ts'
+
+const plain = (c: Canvas) => c.lines(false).map(l => l.trimEnd())
+
+function stage(id: string, name: string, deps: string[], status: Status, commit?: string, subtasks: Subtask[] = [], layers: Stage['layers'] = []): Stage {
+  return { id, name: `${id}-${name}`, title: name, status: commit === undefined ? { status } : { status, commit }, deps, subtasks, layers, plan: `/r/.agents/initializers/${id}-${name}/plan.md` }
+}
+
+const task = (id: string, title: string, deps: string[], status: Status, commit?: string): Subtask => ({
+  id,
+  title,
+  line: 1,
+  status: commit === undefined ? { status } : { status, commit },
+  deps,
+})
+
+const wrappers = [
+  task('P0', 'подготовка', [], 'done'),
+  task('S01', 'ScriptedInitializer', ['P0'], 'done', '2b2a9b0'),
+  task('S02', 'MultiStartInitializer', ['S01'], 'done', '1d722f2'),
+  task('S03', 'экспорт MultiStart', ['S02'], 'done', '1f625b3'),
+  task('S04', 'интеграционные тесты', ['S03'], 'in_progress'),
+  task('S05', 'RefiningInitializer', ['S01', 'S02', 'S03', 'S04'], 'waiting'),
+  task('S06', 'экспорт Refining', ['S05'], 'waiting'),
+  task('S07', 'интеграция', ['S06'], 'waiting'),
+  task('S08', 'композиция', ['S06'], 'waiting'),
+  task('S09', 'мутанты, сверка с #65', ['S07', 'S08'], 'waiting'),
+]
+
+const initializers: Work = {
+  name: 'initializers',
+  dir: '/r/.agents/initializers',
+  stages: [
+    stage('01', 'core-prerequisites', [], 'done', '0c5d1ef'),
+    stage('02', 'contracts', ['01'], 'done', 'ec41c11'),
+    stage('03', 'partitioners', ['02'], 'done', '4d6eccb'),
+    stage('04', 'component-estimation', ['01', '02'], 'done', '1871d9c'),
+    stage('05', 'cluster-initializer', ['02', '03', '04'], 'done', 'fdb9ab1'),
+    stage('06', 'wrappers', ['02', '05'], 'in_progress', undefined, wrappers, [
+      { n: 1, ids: ['S01', 'S02', 'S03', 'S04'] },
+      { n: 2, ids: ['S05', 'S06', 'S07', 'S08'] },
+      { n: 3, ids: ['S09'] },
+    ]),
+    stage('07', 'acceptance', ['06'], 'waiting'),
+    stage('08', 'docs', ['07'], 'waiting'),
+  ],
+}
+
+const view = { works: [initializers], work: initializers, pinned: false }
+
+test('the docked panel: the work, its stages, the subtasks of the current stage, the cursor on the one in progress', () => {
+  const lines = plain(docked(view, 44, 40))
+
+  assert.equal(lines.length, 40)
+  assert.deepEqual(lines.slice(0, 7), [
+    '.agents › initializers',
+    '─'.repeat(44),
+    'ЭТАПЫ                         5 из 8 приняты',
+    '✓ 01 core-prerequisites              0c5d1ef',
+    '│',
+    '✓ 02 contracts                       ec41c11',
+    '├─────────────────────┐',
+  ])
+  assert.deepEqual(lines.slice(15, 20), ['○ 08 docs', '─'.repeat(44), `ЭТАП 06 · WRAPPERS${' '.repeat(11)}4 из 10 приняты`, `┄ слой 1 ${'┄'.repeat(35)}`, '✓ P0 подготовка'])
+  assert.equal(lines[27], '● S04 интеграционные тесты')
+  assert.deepEqual(lines.slice(-3), ['─'.repeat(44), 'S04 интеграционные тесты · в работе', DOCKED_KEYS])
+  assert.match(docked(view, 44, 40).lines(true)[27] ?? '', /;7m●/)
+})
+
+test('a short panel drops the │ rows, then scrolls both graphs to keep the cursor and its stage in view', () => {
+  const lines = plain(docked(view, 44, 20))
+
+  assert.equal(lines.length, 20)
+  assert.ok(lines.includes('● 06 wrappers'), lines.join('\n'))
+  assert.ok(lines.includes('● S04 интеграционные тесты'), lines.join('\n'))
+  assert.ok(!lines.includes('│'))
+})
+
+test('the cursor goes down the stages, then down the subtasks of the stage it stood on; it stops at the ends', () => {
+  assert.deepEqual(defaultCursor(initializers), { stage: '06', task: 'S04' })
+  assert.deepEqual(moveCursor(initializers, { stage: '06', task: 'S04' }, 1), { stage: '06', task: 'S05' })
+  assert.deepEqual(moveCursor(initializers, { stage: '06', task: 'P0' }, -1), { stage: '08' })
+  assert.deepEqual(moveCursor(initializers, { stage: '05' }, 3), { stage: '08' })
+  assert.deepEqual(moveCursor(initializers, { stage: '01' }, -1), { stage: '01' })
+  assert.deepEqual(moveCursor(initializers, { stage: '06', task: 'S09' }, 5), { stage: '06', task: 'S09' })
+})
+
+test('on a stage the panel shows that stage\'s subtasks and tells the stage', () => {
+  const lines = plain(docked({ ...view, cursor: { stage: '05' } }, 44, 40))
+
+  assert.ok(lines.includes('ЭТАП 05 · CLUSTER-INITIALIZER'), lines.join('\n'))
+  assert.ok(lines.includes('Плана этапа ещё нет.') || lines.includes('В плане этапа нет подзадач.'))
+  assert.equal(lines.at(-2), '05 cluster-initializer · принято fdb9ab1')
+})
+
+test('no works, or a message, are said where the cursor is told', () => {
+  assert.equal(plain(docked({ works: [], pinned: false }, 44, 10))[2], 'В .agents нет планов работ.')
+  assert.equal(plain(docked({ ...view, message: 'Спеки слоя 2 нет.' }, 44, 40)).at(-2), 'Спеки слоя 2 нет.')
+  assert.equal(plain(docked({ ...view, pinned: true }, 44, 40))[0], `.agents › initializers${' '.repeat(12)}закреплена`)
+})
