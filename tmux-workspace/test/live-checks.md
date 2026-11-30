@@ -38,6 +38,7 @@ config shows for the project; *the border* is the agent pane's top border.
 | 11 | Make the window narrow (under 110 columns, `[workspace].narrow`), then wide | The strips float into the corners, then dock back |
 | 12 | Minimise the terminal window and bring it back | Nothing moves |
 | 13 | Quit, make the terminal narrow, start the agent again (in tmux, and from a terminal) | The remembered blocks come up floating in the corners, not in strips |
+| 14 | Float a block, make the terminal small, then big again | The block goes back to its corner, at its size |
 
 Codex only:
 

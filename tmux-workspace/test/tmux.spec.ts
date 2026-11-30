@@ -328,6 +328,32 @@ test('adapt runs one at a time: resize hooks firing together leave the blocks ri
   ws('layout', 'focus')
 })
 
+test('a floating block goes back to its corner once the window is big again, at the size + left it', () => {
+  const box = () => {
+    const p = block('pop')
+    return [p?.left, p?.top, p?.width, p?.height]
+  }
+  ws('layout', 'focus')
+  ws('show', 'pop')
+  assert.deepEqual(box(), [80, 28, 38, 8])
+  // tmux pushes it inside the smaller window; adapt puts it at its corner there.
+  t(['resize-window', '-t', 'test', '-x', '60', '-y', '20'])
+  ws('adapt')
+  assert.deepEqual(box(), [20, 8, 38, 8])
+  t(['resize-window', '-t', 'test', '-x', '120', '-y', '40'])
+  ws('adapt')
+  assert.deepEqual(box(), [80, 28, 38, 8])
+  // + makes it 48x13 (borders included); a window too small cuts it, a big one gives it back.
+  ws('resize', '+', '--pane', block('pop')?.id ?? '')
+  t(['resize-window', '-t', 'test', '-x', '40', '-y', '12'])
+  ws('adapt')
+  assert.deepEqual(box(), [1, 1, 38, 10])
+  t(['resize-window', '-t', 'test', '-x', '120', '-y', '40'])
+  ws('adapt')
+  assert.deepEqual(box(), [72, 25, 46, 11])
+  ws('layout', 'focus')
+})
+
 test('a session leaves its project\'s layout, and the next one there starts with it', () => {
   ws('layout', 'both')
   ws('detach')

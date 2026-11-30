@@ -3,6 +3,16 @@
 tmux-workspace's versions. The example plugins, in
 [claude-mods](https://github.com/iraedeus/claude-mods), keep their own.
 
+## Unreleased
+
+Fixed:
+
+- A floating block goes back to its corner once the window is big again,
+  at its block's size or the one `+` and `-` left it. tmux pushed it inside
+  a window made smaller and left it there, cut, once the window grew. A
+  float dragged by its title, or put back by a saved layout, goes to its
+  corner too.
+
 ## 0.6.0-alpha — 2026-11-29
 
 The alpha: tmux-workspace alone, in English, checked on Claude Code, Codex

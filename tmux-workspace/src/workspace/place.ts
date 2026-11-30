@@ -6,7 +6,7 @@ import { ANCHORS, canonicalEvent } from '../config.ts'
 import type { Anchor, Block, Size } from '../config.ts'
 import { WorkspaceError } from '../kit.ts'
 import { withServerLock } from '../lock.ts'
-import { ANCHOR, BLOCK, blockNamed, expand, keepVars, NARROWED, paneById, panes, settingsFor, shownPane, storedVars, STRIP, windowSize } from './panes.ts'
+import { ANCHOR, BLOCK, blockNamed, expand, keepVars, NARROWED, paneById, panes, settingsFor, shownPane, SIZE, storedVars, STRIP, windowSize } from './panes.ts'
 import type { Box, Context, Pane } from './panes.ts'
 
 export function cells(size: Size, total: number): number {
@@ -207,6 +207,7 @@ export function toggleFloat(ctx: Context, id: string, at?: Anchor): 'floating' |
     ctx.t(['break-pane', '-d', '-W', '-s', pane.id, ...boxArgs(box)])
     ctx.t(['set-option', '-p', '-t', pane.id, ANCHOR, anchor])
     ctx.t(['set-option', '-p', '-u', '-t', pane.id, STRIP])
+    ctx.t(['set-option', '-p', '-u', '-t', pane.id, SIZE])
     if (s.floatCmd !== undefined && pane.block !== '') respawn(ctx, pane, s, s.floatCmd)
     return 'floating'
   }
@@ -215,9 +216,55 @@ export function toggleFloat(ctx: Context, id: string, at?: Anchor): 'floating' |
   const slot = stripSlot(ctx, isSplit(s.place) ? s : { ...s, size: { value: 35, isPercent: true } }, place)
   ctx.t(['join-pane', '-d', '-s', pane.id, '-t', slot.target, ...slot.args])
   ctx.t(['set-option', '-p', '-t', pane.id, STRIP, place])
+  ctx.t(['set-option', '-p', '-u', '-t', pane.id, SIZE])
   balanceStrip(ctx, place)
   if (s.floatCmd !== undefined && pane.block !== '') respawn(ctx, pane, s, s.cmd)
   return 'docked'
+}
+
+/** A floating pane's anchor: the one it was put at, else where its block floats. */
+function anchorOf(ctx: Context, pane: Pane, s: Block): Anchor {
+  const kept = ctx.t(['show-options', '-p', '-v', '-q', '-t', pane.id, ANCHOR]).trim()
+  if ((ANCHORS as readonly string[]).includes(kept)) return kept as Anchor
+  if (s.place === 'modal') return 'centre'
+  return isSplit(s.place) ? 'top-right' : s.anchor
+}
+
+/**
+ * The box a floating pane belongs in, in a window `winW` by `winH`: at its
+ * anchor, its block's size or the one + and - left it, never past the window.
+ */
+export function homeBox(s: Block, anchor: Anchor, size: string, winW: number, winH: number): Box {
+  const m = /^(\d+)x(\d+)$/.exec(size)
+  const sized = m === null ? s : { ...s, width: { value: Number(m[1]), isPercent: false }, height: { value: Number(m[2]), isPercent: false } }
+  return floatBox(sized, winW, winH, anchor)
+}
+
+/**
+ * Puts the floating panes back at their anchors: tmux pushes a float inside
+ * a window that gets smaller and leaves it there once it is big again. Panes
+ * the workspace did not float (no block, no anchor) stay where they are.
+ */
+function placeFloats(ctx: Context): void {
+  const [winW, winH] = windowSize(ctx)
+  for (const p of panes(ctx.t, ctx.main)) {
+    if (!p.isFloating || p.isMain) continue
+    const kept = ctx.t(['show-options', '-p', '-v', '-q', '-t', p.id, ANCHOR]).trim()
+    if (p.block === '' && kept === '') continue
+    const s = settingsFor(ctx, p)
+    const size = ctx.t(['show-options', '-p', '-v', '-q', '-t', p.id, SIZE]).trim()
+    const box = homeBox(s, anchorOf(ctx, p, s), size, winW, winH)
+    // The pane's box counts its borders.
+    const isSized = box.w === p.width + 2 && box.h === p.height + 2
+    if (isSized && box.x === p.left - 1 && box.y === p.top - 1) continue
+    if (!isSized) {
+      // tmux 3.8 with titles on top makes a float on the window's first row a
+      // row taller than resize-pane says: sized off it, then moved there.
+      ctx.t(['move-pane', '-t', p.id, '-X', String(box.x), '-Y', String(Math.max(1, box.y))])
+      ctx.t(['resize-pane', '-t', p.id, '-x', String(box.w), '-y', String(box.h)])
+    }
+    ctx.t(['move-pane', '-t', p.id, '-X', String(box.x), '-Y', String(box.y)])
+  }
 }
 
 /** Whether the window is below `[workspace].narrow` columns, where strips float. */
@@ -231,10 +278,12 @@ const NARROW_CORNERS: Anchor[] = ['top-right', 'bottom-right', 'top-left', 'bott
 
 /**
  * Below `narrow` columns the tiled blocks float (a strip would squeeze the
- * agent), one per corner; once the window is wide again they dock back.
+ * agent), one per corner; once the window is wide again they dock back. The
+ * floating panes go back to their anchors, at the size they belong at.
  */
 export function adapt(ctx: Context): string {
   const all = panes(ctx.t, ctx.main)
+  const said: string[] = []
   if (isNarrow(ctx)) {
     const tiled = all.filter(p => p.block !== '' && !p.isFloating)
     // After the ones floated already: a block shown in a narrow window takes the next corner.
@@ -245,14 +294,18 @@ export function adapt(ctx: Context): string {
       toggleFloat(ctx, p.id, NARROW_CORNERS[(taken + i) % NARROW_CORNERS.length])
       ctx.t(['set-option', '-p', '-t', p.id, NARROWED, '1'])
     })
-    return tiled.length === 0 ? '' : `floated ${tiled.map(p => p.block).join(', ')}`
+    if (tiled.length > 0) said.push(`floated ${tiled.map(p => p.block).join(', ')}`)
+  } else {
+    const narrowed = all.filter(p => p.isFloating && p.isNarrowed)
+    for (const p of narrowed) {
+      toggleFloat(ctx, p.id)
+      ctx.t(['set-option', '-p', '-u', '-t', p.id, NARROWED])
+    }
+    if (narrowed.length > 0) said.push(`docked ${narrowed.map(p => p.block).join(', ')}`)
   }
-  const narrowed = all.filter(p => p.isFloating && p.isNarrowed)
-  for (const p of narrowed) {
-    toggleFloat(ctx, p.id)
-    ctx.t(['set-option', '-p', '-u', '-t', p.id, NARROWED])
-  }
-  return narrowed.length === 0 ? '' : `docked ${narrowed.map(p => p.block).join(', ')}`
+  // Not said: the resize hook's answer is on the status line, at every resize.
+  placeFloats(ctx)
+  return said.join('; ')
 }
 
 /** Hides a block's pane, or closes another pane; never the agent's. */
@@ -272,8 +325,7 @@ export function move(ctx: Context, id: string): string {
     return 'swapped'
   }
   const s = settingsFor(ctx, pane)
-  const now = ctx.t(['show-options', '-p', '-v', '-q', '-t', pane.id, ANCHOR]).trim() || s.anchor
-  const anchor = nextAnchor(now)
+  const anchor = nextAnchor(anchorOf(ctx, pane, s))
   const [winW, winH] = windowSize(ctx)
   // Keep its size: the box is the pane plus its borders.
   const sized = { ...s, width: { value: pane.width + 2, isPercent: false }, height: { value: pane.height + 2, isPercent: false } }
@@ -317,6 +369,8 @@ export function resize(ctx: Context, id: string, dir: string): string {
     ...(to.x === undefined ? [] : ['-x', String(to.x + frame)]),
     ...(to.y === undefined ? [] : ['-y', String(to.y + frame)]),
   ])
+  // Kept for adapt: the size a floating pane goes back to once the window has room.
+  if (pane.isFloating) ctx.t(['set-option', '-p', '-t', pane.id, SIZE, `${(to.x ?? pane.width) + frame}x${(to.y ?? pane.height) + frame}`])
   return dir === '+' ? 'bigger' : 'smaller'
 }
 

@@ -7,7 +7,7 @@ import { isSupported, tmuxQuote } from '../src/tmux.ts'
 import { projectKey } from '../src/workspace/layout.ts'
 import { bindings, borderFormat, keysText, lookOptions, resizeHook } from '../src/workspace/look.ts'
 import { expand } from '../src/workspace/panes.ts'
-import { floatBox, nextAnchor, resizeTo, shareOut } from '../src/workspace/place.ts'
+import { floatBox, homeBox, nextAnchor, resizeTo, shareOut } from '../src/workspace/place.ts'
 
 const box = (anchor: 'top-right' | 'bottom-right' | 'bottom-left' | 'top-left' | 'centre') =>
   floatBox(
@@ -27,6 +27,16 @@ test('a floating box sits at its anchor, margins kept', () => {
 test('a box in percent follows the window and never outgrows it', () => {
   const b = floatBox({ width: { value: 50, isPercent: true }, height: { value: 200, isPercent: false }, anchor: 'top-left', marginX: 0, marginY: 0 }, 80, 24)
   assert.deepEqual(b, { x: 0, y: 0, w: 40, h: 24 })
+})
+
+test('a floating pane goes back to its anchor at its block\'s size, or the one + and - left it', () => {
+  const block = parseConfig('[[block]]\nname = "pop"\ncmd = "x"\nplace = "float"\nanchor = "bottom-right"\nwidth = 40\nheight = 10\nmargin_y = 3').blocks[0]
+  assert.ok(block !== undefined)
+  assert.deepEqual(homeBox(block, 'bottom-right', '', 120, 40), { x: 79, y: 27, w: 40, h: 10 })
+  assert.deepEqual(homeBox(block, 'bottom-right', '48x13', 120, 40), { x: 71, y: 24, w: 48, h: 13 })
+  // A window smaller than the box: as big as the window, at its corner.
+  assert.deepEqual(homeBox(block, 'bottom-right', '48x13', 40, 12), { x: 0, y: 0, w: 40, h: 12 })
+  assert.deepEqual(homeBox(block, 'top-left', 'nonsense', 120, 40), { x: 1, y: 3, w: 40, h: 10 })
 })
 
 test('m walks the corners, then the centre, then starts again', () => {

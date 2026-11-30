@@ -32,6 +32,9 @@ const MAIN = '@ws-main'
 
 export const ANCHOR = '@ws-anchor'
 
+/** A floating pane's size as + and - left it, borders included (`40x12`). */
+export const SIZE = '@ws-size'
+
 export const STRIP = '@ws-strip'
 
 /** Marks a block floated because the window got narrow, to dock it back. */
