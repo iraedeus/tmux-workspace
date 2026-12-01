@@ -21,6 +21,12 @@ export type Session = {
   command: readonly string[]
 }
 
+/**
+ * Set in a session the workspace starts. A plugin with a view of its own
+ * outside the workspace (git-map's mini-map) leaves it to the workspace's block.
+ */
+export const WORKSPACE_ENV = 'TMUX_WORKSPACE'
+
 /** Where a session's leavings go: its pane's text, and its exit status. */
 function leavings(keep: string): { screen: string; status: string } {
   return { screen: join(keep, 'screen'), status: join(keep, 'status') }
@@ -32,6 +38,8 @@ function leavings(keep: string): { screen: string; status: string } {
  * hook that writes its text and exit status into `keep` and ends the
  * session, so an agent that ends at once leaves them too; then the attach.
  * An argument of the agent's ending in `;` is escaped, not read as tmux's.
+ * The agent has WORKSPACE_ENV from its first moment: its plugins know the
+ * workspace will bind before `@ws-cli` is set.
  */
 export function sessionCommands(s: Session, size: readonly [number, number], keep: string): string[][] {
   const { screen, status } = leavings(keep)
@@ -44,7 +52,7 @@ export function sessionCommands(s: Session, size: readonly [number, number], kee
   return [
     [
       ...s.socket,
-      ...['new-session', '-d', '-s', s.name, '-x', String(size[0]), '-y', String(size[1]), '-c', s.cwd, ...s.env, '--', ...s.command.map(literal), ';'],
+      ...['new-session', '-d', '-s', s.name, '-x', String(size[0]), '-y', String(size[1]), '-c', s.cwd, '-e', `${WORKSPACE_ENV}=1`, ...s.env, '--', ...s.command.map(literal), ';'],
       ...['set-option', '-p', '-t', s.name, 'remain-on-exit', 'on', ';'],
       ...['set-option', '-p', '-t', s.name, 'remain-on-exit-format', '', ';'],
       ...['set-hook', '-t', s.name, 'pane-died', `run-shell ${tmuxQuote(save)}`],

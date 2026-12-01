@@ -12,6 +12,11 @@ Fixed:
   a window made smaller and left it there, cut, once the window grew. A
   float dragged by its title, or put back by a saved layout, goes to its
   corner too.
+- The first agent `launch` (or `run` outside tmux) starts on a new server
+  no longer shows git-map twice for a moment. A session the workspace
+  starts has `TMUX_WORKSPACE=1` from its first moment, so git-map knows it
+  is a block here before the workspace binds and opens no mini-map of its
+  own (with claude-mods' git-map from this change on).
 
 ## 0.6.0-alpha — 2026-11-29
 
