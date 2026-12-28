@@ -415,6 +415,79 @@ test('attach and detach twice, as run and an agent\'s hooks together do: the lay
   ws('attach')
 })
 
+test('a session that left the layout as it found it does not overwrite the one another session there changed', () => {
+  const cwd = t(['display-message', '-p', '-t', main, '#{pane_current_path}']).trim()
+  const root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+  const file = join(dir, 'tmux-workspace', 'projects', `${projectKey(root)}.json`)
+  const remembered = () => readFileSync(file, 'utf8')
+  const shown = () => (JSON.parse(remembered()) as { block: string }[]).map(s => s.block).sort()
+  // A second session in the same project: another window, its own agent's pane.
+  const other = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', '-c', cwd, 'sleep 600']).trim()
+  const wsB = (...argv: string[]) => run([...argv, '--main', other], t)
+  const inB = () => panes(t, other).filter(p => p.block !== '').map(p => p.block).sort()
+  try {
+    // B starts with nothing shown; A shows both and ends; B ends after A.
+    assert.deepEqual(shown(), [])
+    wsB('attach')
+    ws('layout', 'both')
+    ws('detach')
+    assert.deepEqual(shown(), ['log', 'side'])
+    wsB('detach')
+    assert.deepEqual(shown(), ['log', 'side'], 'B changed nothing: A\'s layout stays')
+    wsB('attach')
+    assert.deepEqual(inB(), ['log', 'side'], 'the next session opens with it')
+
+    // Hiding a block is a change.
+    wsB('hide', 'log')
+    wsB('detach')
+    assert.deepEqual(shown(), ['side'])
+    // Showing one is too.
+    wsB('attach')
+    wsB('show', 'pop')
+    wsB('detach')
+    assert.deepEqual(shown(), ['pop', 'side'])
+
+    // A resize alone is not: the window narrow (side floats) and then at another size.
+    wsB('attach')
+    const before = remembered()
+    const win = t(['display-message', '-p', '-t', other, '#{window_id}']).trim()
+    t(['resize-window', '-t', win, '-x', '90', '-y', '30'])
+    wsB('adapt')
+    assert.ok(panes(t, other).find(p => p.block === 'side')?.isFloating, 'side floats in the narrow window')
+    t(['resize-window', '-t', win, '-x', '140', '-y', '45'])
+    wsB('adapt')
+    wsB('detach')
+    assert.equal(remembered(), before, 'not written again')
+
+    // A floating block moved to another corner is a change.
+    wsB('attach')
+    wsB('move', '--pane', panes(t, other).find(p => p.block === 'pop')?.id ?? '')
+    wsB('detach')
+    assert.notEqual(remembered(), before)
+
+    // Hiding everything is a change too: an empty layout is remembered.
+    wsB('attach')
+    wsB('layout', 'focus')
+    wsB('detach')
+    assert.deepEqual(shown(), [])
+
+    // A pane attached before the shape was kept writes as it always did.
+    wsB('attach')
+    wsB('show', 'side')
+    wsB('detach')
+    wsB('attach')
+    t(['set-option', '-p', '-u', '-t', other, '@ws-attached-layout'])
+    writeFileSync(file, '[]\n')
+    wsB('detach')
+    assert.deepEqual(shown(), ['side'])
+  } finally {
+    t(['kill-pane', '-a', '-t', other])
+    t(['kill-window', '-t', other])
+  }
+  ws('attach')
+  ws('layout', 'focus')
+})
+
 /** Waits for `ok`, polling; fails after `ms`. */
 async function until(what: string, ok: () => boolean, ms = 8000): Promise<void> {
   const end = Date.now() + ms

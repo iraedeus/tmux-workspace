@@ -49,8 +49,10 @@ any language.
    ```
 
    This remembers the project's layout, hides the blocks and takes the mark
-   off the pane. On a pane not attached it does nothing, so a second
-   detach does not remember a layout with nothing shown.
+   off the pane. The layout is remembered only when the person changed it
+   since attach, so a session that left it as it was does not overwrite the
+   one another session in the project left. On a pane not attached it does
+   nothing, so a second detach does not remember a layout with nothing shown.
 
 Every command takes `--main`: the pane the agent is in. Each one answers at
 once, so an adapter can run it from inside the agent's own hooks. A command

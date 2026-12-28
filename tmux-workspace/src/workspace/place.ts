@@ -223,7 +223,7 @@ export function toggleFloat(ctx: Context, id: string, at?: Anchor): 'floating' |
 }
 
 /** A floating pane's anchor: the one it was put at, else where its block floats. */
-function anchorOf(ctx: Context, pane: Pane, s: Block): Anchor {
+export function anchorOf(ctx: Context, pane: Pane, s: Block): Anchor {
   const kept = ctx.t(['show-options', '-p', '-v', '-q', '-t', pane.id, ANCHOR]).trim()
   if ((ANCHORS as readonly string[]).includes(kept)) return kept as Anchor
   if (s.place === 'modal') return 'centre'

@@ -23,6 +23,12 @@ Fixed:
   starts has `TMUX_WORKSPACE=1` from its first moment, so git-map knows it
   is a block here before the workspace binds and opens no mini-map of its
   own (with claude-mods' git-map from this change on).
+- A session that left the layout as it found it no longer overwrites its
+  project's remembered layout when it ends. With two sessions in one
+  repository, the one that ended last won: one with nothing shown wiped out
+  the git-map the other had up, and the next session opened with nothing.
+  Now a session leaves its layout once you showed, hid, floated, docked or
+  moved a block there, or switched layouts; resizing the window is no change.
 
 ## 0.6.0-alpha — 2026-11-29
 

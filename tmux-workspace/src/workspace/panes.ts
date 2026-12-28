@@ -40,6 +40,9 @@ export const STRIP = '@ws-strip'
 /** Marks a block floated because the window got narrow, to dock it back. */
 export const NARROWED = '@ws-narrowed'
 
+/** On the agent's pane: the layout's shape as attach left it, to tell at detach whether the person changed it. */
+export const ATTACHED = '@ws-attached-layout'
+
 const VAR = '@ws-var-'
 
 const FORMAT = [

@@ -6,9 +6,9 @@ import { join } from 'node:path'
 
 import { stateDir, WorkspaceError } from '../kit.ts'
 import type { Tmux } from '../tmux.ts'
-import { panes, settingsFor } from './panes.ts'
+import { panes, settingsFor, SIZE } from './panes.ts'
 import type { Box, Context } from './panes.ts'
-import { hideAll, show } from './place.ts'
+import { anchorOf, hideAll, show } from './place.ts'
 import type { Placement } from './place.ts'
 
 /** The name a project's remembered layout is kept under: its path, flattened. */
@@ -52,6 +52,23 @@ export function snapshot(ctx: Context): SavedBlock[] {
       const place = p.strip || settingsFor(ctx, p).place
       return { block: p.block, isFloating: false, cells: place === 'left' || place === 'right' ? p.width : p.height }
     })
+}
+
+/**
+ * What of the layout is the person's: which blocks are shown, and of a
+ * floating one its corner and the size + and - left it. Nothing in it follows
+ * the window's size: a strip's cells and a float's box do, and a block floated
+ * because the window is narrow counts as docked.
+ */
+export function shape(ctx: Context): string[] {
+  return panes(ctx.t, ctx.main)
+    .filter(p => p.block !== '')
+    .map(p => {
+      if (!p.isFloating || p.isNarrowed) return `${p.block} docked`
+      const size = ctx.t(['show-options', '-p', '-v', '-q', '-t', p.id, SIZE]).trim()
+      return `${p.block} floating ${anchorOf(ctx, p, settingsFor(ctx, p))} ${size}`.trim()
+    })
+    .sort()
 }
 
 /** Hides every block, then shows the saved ones where they were. */

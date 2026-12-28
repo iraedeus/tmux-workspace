@@ -131,11 +131,16 @@ where each block was, floating ones included. A saved layout is in the menu
 of every project; the name is `default` unless you give one, and saving
 under a name again replaces it.
 
-Each project remembers its layout (`[workspace].remember`): a session leaves
-it when it ends, and the next session started in that repository opens with
-it. Saving a layout makes it the project's at once too, so a session started
-there next opens with it even while this one runs. Where nothing is
-remembered, `[workspace].start_layout` is the start.
+Each project remembers its layout (`[workspace].remember`): a session in which
+you changed the layout leaves it when it ends, and the next session started
+in that repository opens with it. Showing, hiding, floating, docking or
+moving a block is a change, and so is switching to a layout, an empty one
+too; resizing the window is not, nor is the size of a docked block. A
+session that left the layout as it found it leaves the remembered one alone:
+with two sessions in a repository, the one that ends last does not undo what
+you did in the other. Saving a layout makes it the project's at once too, so
+a session started there next opens with it even while this one runs. Where
+nothing is remembered, `[workspace].start_layout` is the start.
 
 ```toml
 [[layout]]

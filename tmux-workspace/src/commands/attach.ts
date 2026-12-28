@@ -8,13 +8,29 @@ import { dirname } from 'node:path'
 import { EVENTS_VERSION } from '../events.ts'
 import { CLI } from '../kit.ts'
 import { record } from '../notify.ts'
-import { applyLayout, projectFile, restore, snapshot } from '../workspace/layout.ts'
+import { applyLayout, projectFile, restore, shape, snapshot } from '../workspace/layout.ts'
 import type { SavedBlock } from '../workspace/layout.ts'
 import { bind } from '../workspace/look.ts'
-import { isMarkedMain, keepVars, markMain, unmarkMain } from '../workspace/panes.ts'
+import { ATTACHED, isMarkedMain, keepVars, markMain, unmarkMain } from '../workspace/panes.ts'
+import type { Context } from '../workspace/panes.ts'
 import { adapt, hideAll } from '../workspace/place.ts'
 import { here } from './command.ts'
 import type { Handler } from './command.ts'
+
+/** Keeps the layout's shape on the agent's pane, as attach leaves it. */
+function keepShape(ctx: Context): void {
+  ctx.t(['set-option', '-p', '-t', ctx.main, ATTACHED, JSON.stringify(shape(ctx))])
+}
+
+/**
+ * Whether the person changed the layout since attach: showed, hid, floated,
+ * docked or moved a block, or put another layout up. A pane attached before
+ * the shape was kept has none ('', which no shape is): it counts as changed,
+ * as every session did.
+ */
+function isChanged(ctx: Context): boolean {
+  return ctx.t(['show-options', '-p', '-qv', '-t', ctx.main, ATTACHED]).trim() !== JSON.stringify(shape(ctx))
+}
 
 export const attach: Handler = (a, { t }) => {
   const { ctx, config, path } = here(a, t)
@@ -37,6 +53,7 @@ export const attach: Handler = (a, { t }) => {
     applyLayout(ctx, config.look.startLayout)
   }
   adapt(ctx)
+  keepShape(ctx)
   return `${ctx.main} is the agent's pane`
 }
 
@@ -45,13 +62,16 @@ export const detach: Handler = (a, { t }) => {
   // Once: a second detach (run and the agent's own hooks both send one)
   // would remember a layout with nothing shown.
   if (!isMarkedMain(t, ctx.main)) return `${ctx.main} is not attached: nothing to hide`
-  if (config.look.remember) {
+  // A session that left the layout as it found it does not overwrite the
+  // one another session there may have changed since.
+  if (config.look.remember && isChanged(ctx)) {
     const file = projectFile(t, ctx.main)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `${JSON.stringify(snapshot(ctx), null, 2)}\n`)
   }
   const hidden = hideAll(ctx)
   unmarkMain(t, ctx.main)
+  t(['set-option', '-p', '-u', '-t', ctx.main, ATTACHED])
   record(t, { v: EVENTS_VERSION, kind: 'detach', main: ctx.main, vars: {}, at: Date.now() }, config)
   return `hid ${hidden.join(', ') || 'nothing'}`
 }
