@@ -1,14 +1,16 @@
 // An agent's own tmux session, from a terminal (`launch`, and `run` outside
 // tmux): started out of sight and attached; once the agent ends, what it
 // left on its screen is printed back to the terminal, as it would be without
-// tmux (Claude Code's "claude --resume …"), and its exit code is kept.
+// tmux (Claude Code's "claude --resume …"), and its exit code is kept. Once
+// the terminal is closed, the agent's pane is detached (its layout
+// remembered) and the session ends with it: nobody would see it again.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { shellQuote } from './kit.ts'
+import { CLI, shellQuote } from './kit.ts'
 import { tmuxQuote } from './tmux.ts'
 
 export type Session = {
@@ -73,9 +75,46 @@ export function leftText(captured: string): string {
   return lines.join('\n')
 }
 
-/** Runs `s` in this terminal; answers the agent's exit code, or tmux's when it has none. */
-export function runSession(s: Session, env: NodeJS.ProcessEnv): number {
+/** The panes of session `s` attached to the workspace (`@ws-main`): its agents'. */
+function agentPanes(s: Session, env: NodeJS.ProcessEnv): string[] {
+  const listed = spawnSync('tmux', [...s.socket, 'list-panes', '-s', '-t', `=${s.name}`, '-F', '#{pane_id} #{@ws-main}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env })
+  return (listed.stdout ?? '').split('\n').filter(l => l.endsWith(' 1')).map(l => l.split(' ')[0] ?? '')
+}
+
+/**
+ * Ends session `s`, which no terminal shows any more: its agents' panes are
+ * detached first, as their own end would, so each project's layout is
+ * remembered; then the session goes, and the agents with it. The detach is
+ * the workspace's command, with TMUX naming the session's server. An agent's
+ * own end hooks detach again once it is gone: a second detach does nothing.
+ * The session is named exactly (`=`): tmux would take `codex-42` for
+ * `codex-421` once `codex-42` is gone.
+ */
+function endUnseen(s: Session, env: NodeJS.ProcessEnv): void {
+  const tmux = (args: string[]) => spawnSync('tmux', [...s.socket, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env })
+  // The agent ended meanwhile, and its session with it.
+  if (tmux(['has-session', '-t', `=${s.name}`]).status !== 0) return
+  const server = tmux(['display-message', '-p', '#{socket_path}'])
+  const inside: NodeJS.ProcessEnv = { ...env, TMUX: `${server.stdout.trim()},${process.pid},0` }
+  delete inside.TMUX_WORKSPACE_SOCKET
+  delete inside.TMUX_PANE
+  for (const pane of agentPanes(s, env)) spawnSync(CLI, ['detach', '--main', pane], { stdio: 'ignore', env: inside })
+  tmux(['kill-session', '-t', `=${s.name}`])
+}
+
+/**
+ * Runs `s` in this terminal; answers the agent's exit code, or tmux's when it
+ * has none. Closing the terminal sends this a SIGHUP, as it does tmux's
+ * client: it is heard, not this process's end, and the session ends unseen.
+ * A detach of tmux's own (prefix + d) leaves the session as it is.
+ */
+export async function runSession(s: Session, env: NodeJS.ProcessEnv): Promise<number> {
   const keep = mkdtempSync(join(tmpdir(), 'tmux-workspace-session-'))
+  let isHungUp = false
+  const hangUp = () => {
+    isHungUp = true
+  }
+  process.on('SIGHUP', hangUp)
   try {
     const size: [number, number] = [process.stdout.columns || 80, process.stdout.rows || 24]
     const [start = [], attach = []] = sessionCommands(s, size, keep)
@@ -86,10 +125,17 @@ export function runSession(s: Session, env: NodeJS.ProcessEnv): number {
     // tmux's word on a failed attach is kept back: an agent that ended at
     // once took its session with it, and what it left is printed below.
     const attached = spawnSync('tmux', attach, { stdio: ['inherit', 'inherit', 'pipe'], env })
+    // A SIGHUP that came while tmux had the terminal is heard now.
+    await new Promise(resolve => setImmediate(resolve))
+    if (isHungUp) {
+      endUnseen(s, env)
+      return 128 + constants.signals.SIGHUP
+    }
     if (attached.status !== 0 && !existsSync(screen)) {
       process.stderr.write(attached.stderr)
-      // No terminal to attach to (no TERM, say): the agent would go on out of sight.
-      spawnSync('tmux', [...s.socket, 'kill-session', '-t', s.name], { stdio: 'ignore', env })
+      // No terminal to attach to (no TERM, say), or tmux lost it: the agent
+      // would go on out of sight.
+      endUnseen(s, env)
     }
     if (existsSync(screen)) {
       const text = leftText(readFileSync(screen, 'utf8'))
@@ -98,6 +144,7 @@ export function runSession(s: Session, env: NodeJS.ProcessEnv): number {
     const code = existsSync(status) ? readFileSync(status, 'utf8').trim() : ''
     return /^\d+$/.test(code) ? Number(code) : (attached.status ?? 1)
   } finally {
+    process.off('SIGHUP', hangUp)
     rmSync(keep, { recursive: true, force: true })
   }
 }

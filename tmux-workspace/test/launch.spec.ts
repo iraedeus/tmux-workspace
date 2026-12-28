@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -88,10 +88,9 @@ test('launch from a terminal starts the agent in a session on the server; a plai
   delete env.TMUX
   delete env.TMUX_PANE
   assert.equal(execFileSync(CLI, ['launch', 'codex', 'exec', 'hi'], { env, encoding: 'utf8' }).trim(), 'codex-ran exec hi')
-  // From a terminal: a pseudo-terminal runs the launch; the session stays once it detaches.
-  const py = `import os,pty,sys,time\npid,fd=pty.fork()\nif pid==0: os.execvp(sys.argv[1],sys.argv[1:])\nend=time.time()+4\nwhile time.time()<end:\n  try: os.read(fd,4096)\n  except OSError: break\n`
-  execFileSync('python3', ['-I', '-c', py, CLI, 'launch', 'codex', 'hello'], { env, timeout: 10_000 })
-  const panes = execFileSync('tmux', ['-L', sock, 'list-panes', '-a', '-F', '#{session_name} #{pane_start_command}'], { encoding: 'utf8' })
+  // From a terminal: a pseudo-terminal runs the launch; the server's panes are read while it is open.
+  const py = `import os,pty,select,subprocess,sys,time\npid,fd=pty.fork()\nif pid==0: os.execvp(sys.argv[2],sys.argv[2:])\nout=''\nend=time.time()+5\nwhile time.time()<end and 'codex hello' not in out:\n  out=subprocess.run(['tmux','-L',sys.argv[1],'list-panes','-a','-F','#{session_name} #{pane_start_command}'],capture_output=True,text=True).stdout\n  r,_,_=select.select([fd],[],[],0.1)\n  if r:\n    try: os.read(fd,4096)\n    except OSError: pass\nprint(out)\n`
+  const panes = execFileSync('python3', ['-I', '-c', py, sock, CLI, 'launch', 'codex', 'hello'], { env, encoding: 'utf8', timeout: 10_000 })
   assert.match(panes, /^codex-\d+ .*codex hello/m)
 })
 
@@ -143,4 +142,116 @@ test('launch with a terminal tmux cannot use: it says so, and leaves no agent ru
   assert.match(got, /open terminal failed/)
   assert.doesNotMatch(got, /EXIT 0$/)
   assert.doesNotMatch(panesBy('#{pane_start_command}'), /^codex$/m)
+})
+
+/**
+ * Runs `argv` in a pseudo-terminal until session `<prefix>-<its pid>` has a
+ * pane attached to the workspace, then: `close` closes the terminal, `hup`
+ * sends its processes a SIGHUP (what a shell does once its terminal closes),
+ * `detach` detaches tmux's client. Answers the pid, the pane, and how it
+ * ended: "EXIT <code>", or "RUNNING" after 10 s.
+ */
+function endTerminal(how: 'close' | 'hup' | 'detach', prefix: string, argv: string[], env: NodeJS.ProcessEnv, cwd: string): { pid: number; pane: string; end: string } {
+  const py = [
+    'import os,pty,select,signal,subprocess,sys,time',
+    'how,sock,prefix=sys.argv[1:4]',
+    'pid,fd=pty.fork()',
+    'if pid==0: os.execvp(sys.argv[4],sys.argv[4:])',
+    "name='%s-%d' % (prefix,pid)",
+    "pane=''",
+    'end=time.time()+10',
+    'while time.time()<end and pane==\'\':',
+    "  out=subprocess.run(['tmux','-L',sock,'list-panes','-s','-t',name,'-F','#{pane_id} #{@ws-main}'],capture_output=True,text=True).stdout",
+    "  pane=next((l.split(' ')[0] for l in out.splitlines() if l.endswith(' 1')),'')",
+    '  r,_,_=select.select([fd],[],[],0.1)',
+    '  if r:',
+    '    try: os.read(fd,4096)',
+    '    except OSError: pass',
+    "if how=='close': os.close(fd)",
+    "elif how=='hup': os.killpg(pid,signal.SIGHUP)",
+    "else: subprocess.run(['tmux','-L',sock,'detach-client','-s',name])",
+    "state='RUNNING'",
+    'end=time.time()+10',
+    'while time.time()<end:',
+    "  if how!='close':",
+    '    r,_,_=select.select([fd],[],[],0.05)',
+    '    if r:',
+    '      try: os.read(fd,4096)',
+    '      except OSError: pass',
+    '  done,st=os.waitpid(pid,os.WNOHANG)',
+    "  if done: state='EXIT %d' % os.waitstatus_to_exitcode(st); break",
+    '  time.sleep(0.05)',
+    "print('%d %s %s' % (pid,pane or '-',state))",
+  ].join('\n')
+  const out = execFileSync('python3', ['-I', '-c', py, how, sock, prefix, ...argv], { env, cwd, encoding: 'utf8', timeout: 30_000 }).trim()
+  const [pid = '', pane = '', ...end] = out.split(' ')
+  return { pid: Number(pid), pane, end: end.join(' ') }
+}
+
+/** A launch's world: a codex that attaches its pane as its hooks would and waits, a folder to work in, a state folder of its own. */
+function terminalWorld(name: string): { env: NodeJS.ProcessEnv; cwd: string; state: string } {
+  const bin = join(dir, `bin-${name}`)
+  const cwd = join(dir, `proj-${name}`)
+  const state = join(dir, `state-${name}`)
+  mkdirSync(bin)
+  mkdirSync(cwd)
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh\n'${CLI}' attach --main "$TMUX_PANE" --agent codex >/dev/null 2>&1\nexec sleep 30\n`)
+  chmodSync(join(bin, 'codex'), 0o755)
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_WORKSPACE_SOCKET: sock, XDG_STATE_HOME: state, TMUX_WORKSPACE_CONFIG: join(dir, 'none.toml'), TERM: 'xterm-256color' }
+  delete env.TMUX
+  delete env.TMUX_PANE
+  return { env, cwd, state }
+}
+
+/** The detach events the workspace wrote down in `state`, by pane. */
+function detached(state: string): string[] {
+  const events = join(state, 'tmux-workspace', 'events')
+  if (!existsSync(events)) return []
+  return readdirSync(events)
+    .flatMap(f => readFileSync(join(events, f), 'utf8').split('\n'))
+    .filter(l => l !== '')
+    .map(l => JSON.parse(l) as { kind: string; main: string })
+    .filter(r => r.kind === 'detach')
+    .map(r => r.main)
+}
+
+const hasSession = (name: string) => {
+  try {
+    execFileSync('tmux', ['-L', sock, 'has-session', '-t', `=${name}`], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+for (const how of ['close', 'hup'] as const) {
+  test(`closing the terminal (${how === 'close' ? 'the terminal goes' : "the shell's SIGHUP"}) detaches the agent's pane, so its layout is remembered, and ends its session`, () => {
+    const { env, cwd, state } = terminalWorld(how)
+    const got = endTerminal(how, 'codex', [CLI, 'launch', 'codex'], env, cwd)
+    assert.notEqual(got.pane, '-', 'the agent attached')
+    assert.equal(got.end, 'EXIT 129')
+    assert.equal(hasSession(`codex-${got.pid}`), false)
+    assert.deepEqual(detached(state), [got.pane])
+    // The project's layout: its folder's, as on the agent's own end.
+    assert.equal(readdirSync(join(state, 'tmux-workspace', 'projects')).length, 1)
+  })
+}
+
+test('run outside tmux, its terminal closed: the same', () => {
+  const { env, cwd, state } = terminalWorld('run')
+  const got = endTerminal('close', 'sleeper', [CLI, 'run', '--agent', 'sleeper', '--no-git', '--', 'sleep', '30'], env, cwd)
+  assert.notEqual(got.pane, '-', 'run attached')
+  assert.equal(got.end, 'EXIT 129')
+  assert.equal(hasSession(`sleeper-${got.pid}`), false)
+  assert.deepEqual(detached(state), [got.pane])
+})
+
+test("a detach of tmux's own (prefix + d) leaves the session, its agent attached and running", () => {
+  const { env, cwd, state } = terminalWorld('detach')
+  const got = endTerminal('detach', 'codex', [CLI, 'launch', 'codex'], env, cwd)
+  assert.equal(got.end, 'EXIT 0')
+  assert.equal(hasSession(`codex-${got.pid}`), true)
+  assert.match(panesBy('#{pane_id} #{@ws-main} #{pane_dead}'), new RegExp(`^${got.pane} 1 0$`, 'm'))
+  assert.deepEqual(detached(state), [])
+  execFileSync('tmux', ['-L', sock, 'kill-session', '-t', `=codex-${got.pid}`])
 })

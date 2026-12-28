@@ -44,7 +44,7 @@ export async function runAgent(args: Parsed, run: (argv: readonly string[], t: T
     const socket = serverArgs(env)
     const inner = [CLI, 'run', '--agent', agent, ...(args.noGit ? ['--no-git'] : []), '--', ...command]
     try {
-      return runSession({ socket, name: `${agent}-${process.pid}`, cwd: process.cwd(), env: [], command: inner }, env)
+      return await runSession({ socket, name: `${agent}-${process.pid}`, cwd: process.cwd(), env: [], command: inner }, env)
     } catch (err) {
       throw new WorkspaceError(`run outside tmux starts a tmux session: ${err instanceof Error ? err.message : String(err)}`)
     }

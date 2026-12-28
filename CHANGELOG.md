@@ -29,6 +29,12 @@ Fixed:
   the git-map the other had up, and the next session opened with nothing.
   Now a session leaves its layout once you showed, hid, floated, docked or
   moved a block there, or switched layouts; resizing the window is no change.
+- Closing the terminal of an agent `launch` (or `run` outside tmux)
+  started no longer leaves the agent running out of sight on the
+  workspace's server, its layout not remembered. Its pane is detached, so
+  the project's layout is remembered as when the agent ends, and then its
+  session ends, the agent with it. A detach of tmux's own (`prefix d`)
+  leaves the session running, as before.
 
 ## 0.6.0-alpha — 2026-11-29
 

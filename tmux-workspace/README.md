@@ -18,7 +18,11 @@ own on the workspace's tmux server (socket `tmux-workspace`, its config
 inside tmux, outside a terminal, or for what is no session (`codex exec`,
 `claude -p`), it runs the agent as it is. Once the agent ends, what it left
 on its screen is on the terminal, as without tmux (Claude Code's
-`claude --resume …`), and `launch` exits with the agent's code. `install.sh` offers functions that
+`claude --resume …`), and `launch` exits with the agent's code. Close the
+terminal and the agent's pane is detached, so the project's layout is
+remembered as when the agent ends, and its session ends, the agent with it;
+a detach of tmux's own (`prefix d`) leaves the session running on the
+server. `install.sh` offers functions that
 do it for `claude`, `codex` and `agy` typed in a terminal
 ([docs/start.md](docs/start.md#agents-from-a-terminal)). Run outside tmux,
 the workspace's commands talk to that server.

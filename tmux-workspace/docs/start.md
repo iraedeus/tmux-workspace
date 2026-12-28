@@ -64,7 +64,9 @@ agents-status see them all. `install.sh` writes the functions to
 `~/.config/tmux-workspace/shell.sh` and a line that sources it to `~/.zshrc`
 or `~/.bashrc`; open a new terminal after it. Inside tmux, or for what is no
 session (`codex exec`, `claude -p`), the agent runs as it is. Any agent the
-same way, by hand: `tmux-workspace launch aider --model sonnet`.
+same way, by hand: `tmux-workspace launch aider --model sonnet`. Closing the
+terminal ends the agent and its session, the layout remembered; nothing is
+left running out of sight.
 
 ## See that it works
 

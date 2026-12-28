@@ -38,7 +38,7 @@ export function launchPlan(agent: string, args: readonly string[], c: LaunchCont
 }
 
 /** Runs `tmux-workspace launch <agent> [args…]` from this process; answers the exit code. */
-export function runLaunch(argv: readonly string[], cli: string, adapters: readonly Adapter[], env: NodeJS.ProcessEnv = process.env): number {
+export async function runLaunch(argv: readonly string[], cli: string, adapters: readonly Adapter[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const [agent, ...args] = argv
   if (agent === undefined || agent === '') throw new Error(`launch needs an agent: tmux-workspace launch ${[...adapters.map(a => a.command), '<command>'].join('|')} [args…]`)
   const plan = launchPlan(agent, args, { inTmux: Boolean(env.TMUX), isTty: process.stdin.isTTY === true && process.stdout.isTTY === true, cwd: process.cwd(), pid: process.pid, cli }, env, adapters)

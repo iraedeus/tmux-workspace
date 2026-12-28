@@ -39,19 +39,20 @@ config shows for the project; *the border* is the agent pane's top border.
 | 12 | Minimise the terminal window and bring it back | Nothing moves |
 | 13 | Quit, make the terminal narrow, start the agent again (in tmux, and from a terminal) | The remembered blocks come up floating in the corners, not in strips |
 | 14 | Float a block, make the terminal small, then big again | The block goes back to its corner, at its size |
+| 15 | From a terminal outside tmux: `<agent>`, hide a block, close the terminal window; then again, but `prefix d` | Closed: `tmux -L tmux-workspace ls` lists its session no more, and started again in the same folder the block stays hidden. `prefix d`: the session is still listed, the agent in it |
 
 Codex only:
 
 | # | Do | Then |
 |---|---|---|
-| 14 | Quit Codex, `tmux kill-server`, start tmux again, `codex resume` the last session in a new pane | The blocks come up around the new pane, not elsewhere (`hook.log`: the start found the pane `by env` or `by tui`, not `by session` with an old pane) |
+| 16 | Quit Codex, `tmux kill-server`, start tmux again, `codex resume` the last session in a new pane | The blocks come up around the new pane, not elsewhere (`hook.log`: the start found the pane `by env` or `by tui`, not `by session` with an old pane) |
 
 agy only:
 
 | # | Do | Then |
 |---|---|---|
-| 15 | Send a message and time how long it takes to start the turn | No wait from the hooks (under a second, as without the workspace) |
-| 16 | Quit agy | The blocks go within 2 s (agy tells no end: a waiter follows its process) |
+| 17 | Send a message and time how long it takes to start the turn | No wait from the hooks (under a second, as without the workspace) |
+| 18 | Quit agy | The blocks go within 2 s (agy tells no end: a waiter follows its process) |
 
 ## Afterwards
 
