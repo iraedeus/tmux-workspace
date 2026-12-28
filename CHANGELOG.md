@@ -3,7 +3,10 @@
 tmux-workspace's versions. The example plugins, in
 [claude-mods](https://github.com/iraedeus/claude-mods), keep their own.
 
-## Unreleased
+## 0.6.1-alpha — 2026-12-28
+
+Fixes to the alpha: a project's layout is kept as you left it, and an
+agent whose terminal was closed no longer runs on out of sight.
 
 Fixed:
 
