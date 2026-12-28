@@ -2,33 +2,19 @@
 // the project's last layout back) and leaves it (the layout remembered, the
 // blocks hidden).
 
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 
 import { EVENTS_VERSION } from '../events.ts'
-import { CLI, stateDir } from '../kit.ts'
+import { CLI } from '../kit.ts'
 import { record } from '../notify.ts'
-import type { Tmux } from '../tmux.ts'
-import { applyLayout, projectKey, restore, snapshot } from '../workspace/layout.ts'
+import { applyLayout, projectFile, restore, snapshot } from '../workspace/layout.ts'
 import type { SavedBlock } from '../workspace/layout.ts'
 import { bind } from '../workspace/look.ts'
 import { isMarkedMain, keepVars, markMain, unmarkMain } from '../workspace/panes.ts'
 import { adapt, hideAll } from '../workspace/place.ts'
 import { here } from './command.ts'
 import type { Handler } from './command.ts'
-
-/** Where a project's layout is remembered: by its git root, else its folder. */
-function projectFile(t: Tmux, main: string): string {
-  const cwd = t(['display-message', '-p', '-t', main, '#{pane_current_path}']).trim()
-  let root = cwd
-  try {
-    root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || cwd
-  } catch {
-    // Not a repository: the folder is the project.
-  }
-  return join(stateDir(), 'projects', `${projectKey(root)}.json`)
-}
 
 export const attach: Handler = (a, { t }) => {
   const { ctx, config, path } = here(a, t)

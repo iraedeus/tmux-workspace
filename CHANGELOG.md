@@ -7,6 +7,12 @@ tmux-workspace's versions. The example plugins, in
 
 Fixed:
 
+- Saving a layout (the menu's `s`, or `save`) makes it the project's too:
+  the next session started there opens with it. It only went into the menu,
+  under its name, and the project kept the layout the last session ended
+  with. With `[workspace].remember` off it goes into the menu alone, as
+  before; the answer says where it went (`saved git-map (default, and for
+  this project)`), and so do the menu's item and its prompt.
 - A floating block goes back to its corner once the window is big again,
   at its block's size or the one `+` and `-` left it. tmux pushed it inside
   a window made smaller and left it there, cut, once the window grew. A

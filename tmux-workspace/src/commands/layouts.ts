@@ -1,5 +1,5 @@
 // `layout`, `layouts`, `save`, `restore`: the config's layouts, and the ones
-// saved by name in the state folder.
+// saved by name in the state folder (`save` keeps it as the project's too).
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import type { Parsed } from '../args.ts'
 import { stateDir, WorkspaceError } from '../kit.ts'
 import type { Tmux } from '../tmux.ts'
-import { applyLayout, restore as restoreSaved, snapshot } from '../workspace/layout.ts'
+import { applyLayout, projectFile, restore as restoreSaved, snapshot } from '../workspace/layout.ts'
 import type { SavedBlock } from '../workspace/layout.ts'
 import { here } from './command.ts'
 import type { Handler } from './command.ts'
@@ -55,13 +55,24 @@ export const layouts: Handler = (a, { t }) => {
   ].join('\n')
 }
 
-export const save: Handler = (a, { t }) => {
-  const { ctx } = here(a, t)
-  const file = layoutFile(a.rest[0] ?? 'default')
+function writeLayout(file: string, saved: readonly SavedBlock[]): void {
   mkdirSync(dirname(file), { recursive: true })
-  const saved = snapshot(ctx)
   writeFileSync(file, `${JSON.stringify(saved, null, 2)}\n`)
-  return `saved ${saved.map(s => s.block).join(', ') || 'no blocks'}`
+}
+
+/**
+ * `save [name]`: the blocks shown and where, under that name for the menu
+ * and `restore`; with `[workspace].remember` also as the project's layout,
+ * the one its next session opens with.
+ */
+export const save: Handler = (a, { t }) => {
+  const { ctx, config } = here(a, t)
+  const name = a.rest[0] ?? 'default'
+  const saved = snapshot(ctx)
+  writeLayout(layoutFile(name), saved)
+  if (config.look.remember) writeLayout(projectFile(t, ctx.main), saved)
+  const where = config.look.remember ? `${name}, and for this project` : name
+  return `saved ${saved.map(s => s.block).join(', ') || 'no blocks'} (${where})`
 }
 
 export const restore: Handler = (a, { t }) => restoreNamed(a, t)

@@ -73,7 +73,7 @@ writes, and the menu stays open but unseen.
 | `+` `-` | bigger or smaller: a tiled pane along its strip, a floating one both ways |
 | `c` | close the block in the pane |
 | `1`–`9` | switch to a layout: the config's, then the ones you saved |
-| `s` | save the layout under a name |
+| `s` | save the layout for this project's next sessions, and under a name for the menu |
 | `?` | every key the config gives |
 
 Without the prefix (`[workspace].alt`, on by default), Alt+Shift so as not to
@@ -127,11 +127,15 @@ wide again they dock back.
 A `[[layout]]` names the blocks to show; switching to it shows them at their
 places and hides the others. The menu's `1` to `9` are the config's layouts,
 then the ones saved with `s` (or `tmux-workspace save <name>`), which keep
-where each block was, floating ones included.
+where each block was, floating ones included. A saved layout is in the menu
+of every project; the name is `default` unless you give one, and saving
+under a name again replaces it.
 
 Each project remembers its layout (`[workspace].remember`): a session leaves
 it when it ends, and the next session started in that repository opens with
-it. Where nothing is remembered, `[workspace].start_layout` is the start.
+it. Saving a layout makes it the project's at once too, so a session started
+there next opens with it even while this one runs. Where nothing is
+remembered, `[workspace].start_layout` is the start.
 
 ```toml
 [[layout]]

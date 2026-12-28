@@ -24,9 +24,10 @@ export type MenuView = {
 
 /**
  * The menu, built each time it opens: the blocks (● shown), what to do with
- * this pane, the layouts on 1 to 9, and saving one. Each item's command is a
- * tmux command, run once the menu has closed, outside any client: the ones
- * that need a client name it.
+ * this pane, the layouts on 1 to 9, and saving one (for this project too,
+ * when it remembers its layout). Each item's command is a tmux command, run
+ * once the menu has closed, outside any client: the ones that need a client
+ * name it.
  */
 export function menuItems(view: MenuView): MenuItem[] {
   const { config, cli, pane } = view
@@ -57,7 +58,12 @@ export function menuItems(view: MenuView): MenuItem[] {
   layouts.forEach((l, i) => items.push(item(l.label, i < 9 ? String(i + 1) : '', run(l.args))))
   items.push(rule)
   const client = tmuxQuote(view.client)
-  items.push(item('save layout…', 's', `command-prompt -t ${client} -p "save layout as:" -I default ${tmuxQuote(`run-shell -b ${tmuxQuote(shell('save %1'))}`)}`))
+  // `default` prefilled, as `save` and `restore` with no name: Enter at
+  // every save keeps one entry in the menu, not one more each time.
+  const [label, prompt] = config.look.remember
+    ? ['save layout for this project…', 'for this project, and in the menu as:']
+    : ['save layout…', 'save layout in the menu as:']
+  items.push(item(label, 's', `command-prompt -t ${client} -p "${prompt}" -I default ${tmuxQuote(`run-shell -b ${tmuxQuote(shell('save %1'))}`)}`))
   items.push(item('keys…', '?', `display-popup -c ${client} -E -w 76 -h 26 -T " keys " ${tmuxQuote(`${shellQuote(cli)} keys --wait`)}`))
   if (config.look.alt) items.push(item('Alt+Shift+letter, Alt+1…9, Alt+`', '', ''))
   return items

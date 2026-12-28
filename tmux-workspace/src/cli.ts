@@ -41,8 +41,11 @@ function usage(adapters: readonly Adapter[] = []): string {
   layout <name>       show a layout's blocks and hide the rest (from the
                       config, or one saved with save)
   layouts             the layouts by key
-  save [name]         remember which blocks are shown and where
-  restore [name]      bring back what save remembered
+  save [name]         remember which blocks are shown and where, under that
+                      name (default: default), and, with [workspace].remember,
+                      as this project's layout, the one its next session
+                      opens with
+  restore [name]      bring back what save remembered under that name
   event <name>        show the blocks that show on it (git.change,
                       turn.end, or any name a plugin sends)
   set                 keep the --set values for the block commands

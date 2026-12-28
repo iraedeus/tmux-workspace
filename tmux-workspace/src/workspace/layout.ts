@@ -1,7 +1,11 @@
-// Layouts: which blocks are shown and where, snapshot and restored, and the
-// config's layouts applied.
+// Layouts: which blocks are shown and where, snapshot and restored, where a
+// project's is remembered, and the config's layouts applied.
 
-import { WorkspaceError } from '../kit.ts'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+
+import { stateDir, WorkspaceError } from '../kit.ts'
+import type { Tmux } from '../tmux.ts'
 import { panes, settingsFor } from './panes.ts'
 import type { Box, Context } from './panes.ts'
 import { hideAll, show } from './place.ts'
@@ -10,6 +14,18 @@ import type { Placement } from './place.ts'
 /** The name a project's remembered layout is kept under: its path, flattened. */
 export function projectKey(path: string): string {
   return path.replace(/^\/+/, '').replaceAll('/', '~').replace(/[^A-Za-z0-9._~-]/g, '_')
+}
+
+/** Where a project's layout is remembered: by its git root, else its folder. */
+export function projectFile(t: Tmux, main: string): string {
+  const cwd = t(['display-message', '-p', '-t', main, '#{pane_current_path}']).trim()
+  let root = cwd
+  try {
+    root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || cwd
+  } catch {
+    // Not a repository: the folder is the project.
+  }
+  return join(stateDir(), 'projects', `${projectKey(root)}.json`)
 }
 
 /** Shows a layout's blocks at their places and hides the others; answers them. */

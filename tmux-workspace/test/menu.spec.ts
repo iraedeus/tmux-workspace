@@ -96,7 +96,7 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
       '2 code',
       '3 mine (saved)',
       ' ',
-      's save layout…',
+      's save layout for this project…',
       '? keys…',
       ' Alt+Shift+letter, Alt+1…9, Alt+`',
     ],
@@ -106,7 +106,7 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
   assert.equal(r[3]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet toggle-float --pane %3"`)
   assert.equal(r[11]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet restore mine"`)
   // Run after the menu has closed, outside any client: these name theirs.
-  assert.match(r[13]?.[2] ?? '', /^command-prompt -t "\/dev\/pts\/3" -p "save layout as:" -I default /)
+  assert.match(r[13]?.[2] ?? '', /^command-prompt -t "\/dev\/pts\/3" -p "for this project, and in the menu as:" -I default .*save %1/)
   assert.match(r[14]?.[2] ?? '', /^display-popup -c "\/dev\/pts\/3" -E .*keys --wait/)
   assert.equal(r[5]?.[2], `run-shell -b "'/opt/tmux workspace/cli' --quiet resize + --pane %3"`)
   // The note at the end runs nothing.
@@ -116,6 +116,15 @@ test('the menu marks the shown blocks, then offers the pane, the layouts and sav
     'display-popup', '-c', '/dev/pts/3', '-t', '%3', '-b', 'rounded', '-T', ' workspace ',
     '-x', 'C', '-y', 'C', '-w', String(menuSize(items).columns + 2), '-h', '18', '-E', 'ui',
   ])
+})
+
+test('s saves for this project when it remembers its layout, only in the menu when not', () => {
+  const view = { config: CONFIG, cli: 'ws', shown: new Set<string>(), saved: [], client: 'c', at: 'centre' as const, pane: { id: '%0', isMain: true, isFloating: false, block: '' } }
+  const saving = (config: typeof CONFIG) => menuItems({ ...view, config }).find(i => i.key === 's')
+  assert.equal(saving(CONFIG)?.label, 'save layout for this project…')
+  const off = { ...CONFIG, look: { ...CONFIG.look, remember: false } }
+  assert.equal(saving(off)?.label, 'save layout…')
+  assert.match(saving(off)?.command ?? '', /^command-prompt -t "c" -p "save layout in the menu as:" -I default .*save %1/)
 })
 
 test('on the agent\'s pane the menu has nothing to float; a floating pane docks', () => {

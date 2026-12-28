@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -14,6 +14,7 @@ import { detachAfter } from '../adapters/lib/detachAfter.ts'
 import { run } from '../src/cli.ts'
 import { CLI, ROOT } from '../src/kit.ts'
 import { runner } from '../src/tmux.ts'
+import { projectKey } from '../src/workspace/layout.ts'
 import { panes } from '../src/workspace/panes.ts'
 import type { Pane } from '../src/workspace/panes.ts'
 
@@ -242,6 +243,40 @@ test('save and restore bring the blocks back where they were', () => {
   const saved = JSON.parse(readFileSync(join(dir, 'tmux-workspace', 'layouts', 'mine.json'), 'utf8')) as unknown[]
   assert.equal(saved.length, 2)
   assert.throws(() => ws('restore', 'nothing-saved'), /no saved layout "nothing-saved"/)
+})
+
+test('save keeps the layout for this project too: the next session there opens with it', () => {
+  ws('layout', 'both')
+  assert.equal(ws('save', 'mine'), 'saved side, log (mine, and for this project)')
+  const cwd = t(['display-message', '-p', '-t', main, '#{pane_current_path}']).trim()
+  const root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+  const remembered = join(dir, 'tmux-workspace', 'projects', `${projectKey(root)}.json`)
+  assert.deepEqual(readFileSync(remembered, 'utf8'), readFileSync(join(dir, 'tmux-workspace', 'layouts', 'mine.json'), 'utf8'))
+  // Another agent's session in that project, in a window of its own.
+  const next = t(['new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'test', '-c', cwd, 'sleep 600']).trim()
+  run(['attach', '--main', next], t)
+  assert.deepEqual(panes(t, next).filter(p => p.block !== '').map(p => p.block).sort(), ['log', 'side'])
+  t(['kill-window', '-t', next])
+  ws('layout', 'focus')
+})
+
+test('with remember off, save keeps the layout under its name alone', () => {
+  const off = join(dir, 'no-remember.toml')
+  writeFileSync(off, readFileSync(config, 'utf8').replace('defaults = false', 'defaults = false\nremember = false'))
+  const cwd = t(['display-message', '-p', '-t', main, '#{pane_current_path}']).trim()
+  const root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+  const remembered = join(dir, 'tmux-workspace', 'projects', `${projectKey(root)}.json`)
+  rmSync(remembered, { force: true })
+  process.env.TMUX_WORKSPACE_CONFIG = off
+  try {
+    ws('show', 'side')
+    assert.equal(ws('save', 'alone'), 'saved side (alone)')
+  } finally {
+    process.env.TMUX_WORKSPACE_CONFIG = config
+  }
+  assert.equal(existsSync(join(dir, 'tmux-workspace', 'layouts', 'alone.json')), true)
+  assert.equal(existsSync(remembered), false)
+  ws('layout', 'focus')
 })
 
 test('a block not in the config is named in the error', () => {
