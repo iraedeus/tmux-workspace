@@ -7,8 +7,9 @@ import { dirname, join } from 'node:path'
 import type { Parsed } from '../args.ts'
 import { stateDir, WorkspaceError } from '../kit.ts'
 import type { Tmux } from '../tmux.ts'
-import { applyLayout, projectFile, restore as restoreSaved, snapshot } from '../workspace/layout.ts'
+import { applyLayout, keepShape, projectFile, restore as restoreSaved, snapshot } from '../workspace/layout.ts'
 import type { SavedBlock } from '../workspace/layout.ts'
+import { isMarkedMain } from '../workspace/panes.ts'
 import { here } from './command.ts'
 import type { Handler } from './command.ts'
 
@@ -70,7 +71,12 @@ export const save: Handler = (a, { t }) => {
   const name = a.rest[0] ?? 'default'
   const saved = snapshot(ctx)
   writeLayout(layoutFile(name), saved)
-  if (config.look.remember) writeLayout(projectFile(t, ctx.main), saved)
+  if (config.look.remember) {
+    writeLayout(projectFile(t, ctx.main), saved)
+    // The project's layout is this one now: the session's end remembers
+    // another only if the person changes it after the save.
+    if (isMarkedMain(t, ctx.main)) keepShape(ctx)
+  }
   const where = config.look.remember ? `${name}, and for this project` : name
   return `saved ${saved.map(s => s.block).join(', ') || 'no blocks'} (${where})`
 }

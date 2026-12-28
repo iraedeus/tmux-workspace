@@ -8,7 +8,7 @@ import { dirname } from 'node:path'
 import { EVENTS_VERSION } from '../events.ts'
 import { CLI } from '../kit.ts'
 import { record } from '../notify.ts'
-import { applyLayout, projectFile, restore, shape, snapshot } from '../workspace/layout.ts'
+import { applyLayout, keepShape, projectFile, restore, shape, snapshot } from '../workspace/layout.ts'
 import type { SavedBlock } from '../workspace/layout.ts'
 import { bind } from '../workspace/look.ts'
 import { ATTACHED, isMarkedMain, keepVars, markMain, unmarkMain } from '../workspace/panes.ts'
@@ -16,11 +16,6 @@ import type { Context } from '../workspace/panes.ts'
 import { adapt, hideAll } from '../workspace/place.ts'
 import { here } from './command.ts'
 import type { Handler } from './command.ts'
-
-/** Keeps the layout's shape on the agent's pane, as attach leaves it. */
-function keepShape(ctx: Context): void {
-  ctx.t(['set-option', '-p', '-t', ctx.main, ATTACHED, JSON.stringify(shape(ctx))])
-}
 
 /**
  * Whether the person changed the layout since attach: showed, hid, floated,

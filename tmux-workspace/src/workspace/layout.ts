@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { stateDir, WorkspaceError } from '../kit.ts'
 import type { Tmux } from '../tmux.ts'
-import { panes, settingsFor, SIZE } from './panes.ts'
+import { ATTACHED, panes, settingsFor, SIZE } from './panes.ts'
 import type { Box, Context } from './panes.ts'
 import { anchorOf, hideAll, show } from './place.ts'
 import type { Placement } from './place.ts'
@@ -69,6 +69,15 @@ export function shape(ctx: Context): string[] {
       return `${p.block} floating ${anchorOf(ctx, p, settingsFor(ctx, p))} ${size}`.trim()
     })
     .sort()
+}
+
+/**
+ * Keeps the layout's shape on the agent's pane: detach remembers the layout
+ * only if it is another by then. attach keeps it as it leaves the layout, save
+ * as it makes the layout the project's.
+ */
+export function keepShape(ctx: Context): void {
+  ctx.t(['set-option', '-p', '-t', ctx.main, ATTACHED, JSON.stringify(shape(ctx))])
 }
 
 /** Hides every block, then shows the saved ones where they were. */

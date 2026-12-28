@@ -488,6 +488,25 @@ test('a session that left the layout as it found it does not overwrite the one a
   ws('layout', 'focus')
 })
 
+test('after a save, a session that goes back to the layout it started with leaves that one', () => {
+  const cwd = t(['display-message', '-p', '-t', main, '#{pane_current_path}']).trim()
+  const root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+  const file = join(dir, 'tmux-workspace', 'projects', [projectKey(root), 'json'].join('.'))
+  const shown = () => (JSON.parse(readFileSync(file, 'utf8')) as { block: string }[]).map(s => s.block).sort()
+  ws('detach')
+  writeFileSync(file, '[]\n')
+  ws('attach')
+  ws('show', 'side')
+  ws('save', 'mine')
+  assert.deepEqual(shown(), ['side'])
+  // Back to the empty layout the session started with: a change from the saved one.
+  ws('hide', 'side')
+  ws('detach')
+  assert.deepEqual(shown(), [])
+  ws('attach')
+  ws('layout', 'focus')
+})
+
 /** Waits for `ok`, polling; fails after `ms`. */
 async function until(what: string, ok: () => boolean, ms = 8000): Promise<void> {
   const end = Date.now() + ms
